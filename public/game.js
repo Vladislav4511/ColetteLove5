@@ -9,15 +9,43 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const menuScreen = document.getElementById('menuScreen');
   const playerNameDisplay = document.getElementById('playerNameDisplay');
+  const brawlersBtn = document.getElementById('brawlersBtn');
   const soundToggleBtn = document.getElementById('soundToggleBtn');
   const menuShellyImg = document.getElementById('menuShellyImg');
+  const menuBrawlerName = document.getElementById('menuBrawlerName');
   const playBtn = document.getElementById('playBtn');
+
+  const brawlersScreen = document.getElementById('brawlersScreen');
+  const closeBrawlersBtn = document.getElementById('closeBrawlersBtn');
+  const cardShelly = document.getElementById('cardShelly');
+  const cardSqueak = document.getElementById('cardSqueak');
+  const cardShellyImg = document.getElementById('cardShellyImg');
+  const detailName = document.getElementById('detailName');
+  const detailStatus = document.getElementById('detailStatus');
+  const detailDesc = document.getElementById('detailDesc');
+  const selectBrawlerBtn = document.getElementById('selectBrawlerBtn');
 
   const gameScreen = document.getElementById('gameScreen');
   const exitToMenuBtn = document.getElementById('exitToMenuBtn');
   const gameNickDisplay = document.getElementById('gameNickDisplay');
   const playersCountDisplay = document.getElementById('playersCountDisplay');
   const menuMusic = document.getElementById('menuMusic');
+
+  const BRAWLERS = {
+    shelly: {
+      name: 'ШЕЛЛИ',
+      unlocked: true,
+      desc: 'Шелли — идеальный рейнджер. Она ответственная, выносливая и непревзойдённо обращается с ружьём, и ей непонятно, как Мико перетянул всё внимание на себя.'
+    },
+    squeak: {
+      name: 'СКВИК',
+      unlocked: false,
+      desc: 'Заблокированный боец. Сквик пока недоступен в ColetteLove5.'
+    }
+  };
+
+  let selectedBrawler = 'shelly';
+  let inspectedBrawler = 'shelly';
 
   let playerName = 'Игрок';
   let hasSavedNick = false;
@@ -26,6 +54,11 @@ window.addEventListener('DOMContentLoaded', () => {
     if (saved) {
       playerName = saved;
       hasSavedNick = true;
+    }
+    const savedBrawler = localStorage.getItem('coletteLove5_brawler');
+    if (savedBrawler && BRAWLERS[savedBrawler] && BRAWLERS[savedBrawler].unlocked) {
+      selectedBrawler = savedBrawler;
+      inspectedBrawler = savedBrawler;
     }
   } catch (_) {}
 
@@ -44,9 +77,11 @@ window.addEventListener('DOMContentLoaded', () => {
     const src = shellyCandidates[shellyIdx++];
     shellyImg.src = src;
     if (menuShellyImg) menuShellyImg.src = src;
+    if (cardShellyImg) cardShellyImg.src = src;
   }
   shellyImg.onerror = tryLoadShelly;
   if (menuShellyImg) menuShellyImg.onerror = tryLoadShelly;
+  if (cardShellyImg) cardShellyImg.onerror = tryLoadShelly;
   tryLoadShelly();
 
   // === МУЗЫКА ===
@@ -102,10 +137,79 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function showScreen(screen) {
-    [loadingScreen, nickScreen, menuScreen, gameScreen].forEach((s) => {
+    [loadingScreen, nickScreen, menuScreen, brawlersScreen, gameScreen].forEach((s) => {
       if (s) s.classList.remove('active');
     });
     if (screen) screen.classList.add('active');
+  }
+
+  function renderBrawlerDetails() {
+    const info = BRAWLERS[inspectedBrawler] || BRAWLERS.shelly;
+    if (detailName) detailName.textContent = info.name;
+    if (detailDesc) detailDesc.textContent = info.desc;
+
+    if (cardShelly) cardShelly.classList.toggle('selected', selectedBrawler === 'shelly');
+    if (cardSqueak) cardSqueak.classList.toggle('selected', selectedBrawler === 'squeak');
+
+    if (detailStatus) {
+      if (!info.unlocked) {
+        detailStatus.textContent = 'Заблокирован';
+        detailStatus.classList.add('locked');
+      } else if (selectedBrawler === inspectedBrawler) {
+        detailStatus.textContent = 'Выбран';
+        detailStatus.classList.remove('locked');
+      } else {
+        detailStatus.textContent = 'Открыт';
+        detailStatus.classList.remove('locked');
+      }
+    }
+
+    if (selectBrawlerBtn) {
+      selectBrawlerBtn.disabled = !info.unlocked;
+      selectBrawlerBtn.textContent = !info.unlocked
+        ? 'ЗАБЛОКИРОВАНО'
+        : (selectedBrawler === inspectedBrawler ? 'ВЫБРАНО' : 'ВЫБРАТЬ');
+    }
+  }
+
+  if (brawlersBtn) {
+    brawlersBtn.addEventListener('click', () => {
+      inspectedBrawler = selectedBrawler;
+      renderBrawlerDetails();
+      showScreen(brawlersScreen);
+    });
+  }
+
+  if (closeBrawlersBtn) {
+    closeBrawlersBtn.addEventListener('click', openMenu);
+  }
+
+  if (cardShelly) {
+    cardShelly.addEventListener('click', () => {
+      inspectedBrawler = 'shelly';
+      renderBrawlerDetails();
+    });
+  }
+
+  if (cardSqueak) {
+    cardSqueak.addEventListener('click', () => {
+      inspectedBrawler = 'squeak';
+      renderBrawlerDetails();
+    });
+  }
+
+  if (selectBrawlerBtn) {
+    selectBrawlerBtn.addEventListener('click', () => {
+      const info = BRAWLERS[inspectedBrawler];
+      if (!info || !info.unlocked) return;
+      selectedBrawler = inspectedBrawler;
+      try { localStorage.setItem('coletteLove5_brawler', selectedBrawler); } catch (_) {}
+      if (menuBrawlerName) menuBrawlerName.textContent = info.name;
+      renderBrawlerDetails();
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'join', name: playerName, brawler: selectedBrawler }));
+      }
+    });
   }
 
   // === ЗАГРУЗКА ===
@@ -151,14 +255,15 @@ window.addEventListener('DOMContentLoaded', () => {
     inGame = false;
     if (playerNameDisplay) playerNameDisplay.textContent = playerName;
     if (gameNickDisplay) gameNickDisplay.textContent = playerName;
+    if (menuBrawlerName) menuBrawlerName.textContent = BRAWLERS[selectedBrawler].name;
     showScreen(menuScreen);
     tryPlayMusic();
   }
 
   // === КАРТА И МУЛЬТИПЛЕЕР ===
   const TILE = 64;
-  let MAP_COLS = 38;
-  let MAP_ROWS = 28;
+  let MAP_COLS = 50;
+  let MAP_ROWS = 36;
   let mapGrid = Array.from({ length: MAP_ROWS }, () => Array(MAP_COLS).fill(0));
 
   let myId = null;
@@ -167,8 +272,8 @@ window.addEventListener('DOMContentLoaded', () => {
   let lastNetSend = 0;
 
   const player = {
-    x: 5 * TILE + TILE / 2,
-    y: 14 * TILE + TILE / 2,
+    x: 6 * TILE + TILE / 2,
+    y: 18 * TILE + TILE / 2,
     radius: 18,
     speed: 280,
     facingLeft: false
@@ -177,7 +282,7 @@ window.addEventListener('DOMContentLoaded', () => {
   function connectMultiplayer() {
     if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
       if (socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({ type: 'join', name: playerName }));
+        socket.send(JSON.stringify({ type: 'join', name: playerName, brawler: selectedBrawler }));
       }
       return;
     }
@@ -186,12 +291,13 @@ window.addEventListener('DOMContentLoaded', () => {
     socket = new WebSocket(`${proto}//${location.host}`);
 
     socket.addEventListener('open', () => {
-      socket.send(JSON.stringify({ type: 'join', name: playerName }));
+      socket.send(JSON.stringify({ type: 'join', name: playerName, brawler: selectedBrawler }));
       socket.send(JSON.stringify({
         type: 'move',
         x: player.x,
         y: player.y,
-        facingLeft: player.facingLeft
+        facingLeft: player.facingLeft,
+        brawler: selectedBrawler
       }));
     });
 
@@ -223,15 +329,16 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  function sendMoveIfNeeded(now, force = false) {
+  function sendMoveIfNeeded(now) {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    if (!force && now - lastNetSend < 60) return;
+    if (now - lastNetSend < 60) return;
     lastNetSend = now;
     socket.send(JSON.stringify({
       type: 'move',
       x: player.x,
       y: player.y,
-      facingLeft: player.facingLeft
+      facingLeft: player.facingLeft,
+      brawler: selectedBrawler
     }));
   }
 
@@ -356,20 +463,14 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function canSeeRemotePlayer(other) {
-    const otherInBush = isInBush(other.x, other.y);
-    if (!otherInBush) return true;
-
-    const myInBush = isInBush(player.x, player.y);
-    if (myInBush) {
-      const myTileC = Math.floor(player.x / TILE);
-      const myTileR = Math.floor(player.y / TILE);
-      const otherTileC = Math.floor(other.x / TILE);
-      const otherTileR = Math.floor(other.y / TILE);
-      if (Math.abs(myTileC - otherTileC) <= 1 && Math.abs(myTileR - otherTileR) <= 1) {
-        return true;
-      }
+    if (!isInBush(other.x, other.y)) return true;
+    if (isInBush(player.x, player.y)) {
+      const myC = Math.floor(player.x / TILE);
+      const myR = Math.floor(player.y / TILE);
+      const oC = Math.floor(other.x / TILE);
+      const oR = Math.floor(other.y / TILE);
+      if (Math.abs(myC - oC) <= 1 && Math.abs(myR - oR) <= 1) return true;
     }
-
     return Math.hypot(other.x - player.x, other.y - player.y) < 115;
   }
 
@@ -405,7 +506,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (canMoveTo(player.x, nextY, player.radius)) player.y = nextY;
 
     if (player.x !== prevX || player.y !== prevY || player.facingLeft !== prevFlip) {
-      sendMoveIfNeeded(now, false);
+      sendMoveIfNeeded(now);
     }
   }
 
@@ -413,7 +514,7 @@ window.addEventListener('DOMContentLoaded', () => {
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
     ctx.beginPath();
     ctx.ellipse(p.x, p.y + 22, 20, 9, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -434,10 +535,47 @@ window.addEventListener('DOMContentLoaded', () => {
 
     ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
-    ctx.fillText(p.name, p.x + 1, p.y - 45);
-    ctx.fillStyle = isSelf ? '#ffffff' : '#ffcccc';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+    ctx.strokeText(p.name, p.x, p.y - 46);
+    ctx.fillStyle = '#ffffff';
     ctx.fillText(p.name, p.x, p.y - 46);
+
+    ctx.restore();
+  }
+
+  function drawMergedBushes() {
+    ctx.save();
+    ctx.fillStyle = '#0f5132';
+
+    // Сплошная база кустов без зазоров между соседними тайлами
+    for (let r = 0; r < MAP_ROWS; r++) {
+      for (let c = 0; c < MAP_COLS; c++) {
+        if (mapGrid[r][c] !== 2) continue;
+        const x = c * TILE;
+        const y = r * TILE;
+        const padTop = (r > 0 && mapGrid[r - 1][c] === 2) ? 0 : 4;
+        const padBottom = (r < MAP_ROWS - 1 && mapGrid[r + 1][c] === 2) ? 0 : 4;
+        const padLeft = (c > 0 && mapGrid[r][c - 1] === 2) ? 0 : 4;
+        const padRight = (c < MAP_COLS - 1 && mapGrid[r][c + 1] === 2) ? 0 : 4;
+        ctx.fillRect(x + padLeft, y + padTop, TILE - padLeft - padRight, TILE - padTop - padBottom);
+      }
+    }
+
+    // Тёмный объёмный слой поверх массива
+    ctx.fillStyle = '#146c43';
+    for (let r = 0; r < MAP_ROWS; r++) {
+      for (let c = 0; c < MAP_COLS; c++) {
+        if (mapGrid[r][c] !== 2) continue;
+        const x = c * TILE;
+        const y = r * TILE;
+        const padTop = (r > 0 && mapGrid[r - 1][c] === 2) ? 0 : 7;
+        const padBottom = (r < MAP_ROWS - 1 && mapGrid[r + 1][c] === 2) ? 0 : 10;
+        const padLeft = (c > 0 && mapGrid[r][c - 1] === 2) ? 0 : 7;
+        const padRight = (c < MAP_COLS - 1 && mapGrid[r][c + 1] === 2) ? 0 : 7;
+        ctx.fillRect(x + padLeft, y + padTop, TILE - padLeft - padRight, TILE - padTop - padBottom);
+      }
+    }
 
     ctx.restore();
   }
@@ -452,7 +590,6 @@ window.addEventListener('DOMContentLoaded', () => {
     ctx.save();
     ctx.translate(-camX, -camY);
 
-    // Оранжевая карта Столкновения + стены
     for (let r = 0; r < MAP_ROWS; r++) {
       for (let c = 0; c < MAP_COLS; c++) {
         const tx = c * TILE;
@@ -473,7 +610,6 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Другие игроки (скрыты в кустах, пока не выйдут или не подойдёшь вплотную)
     for (const other of remotePlayers) {
       if (other.id === myId) continue;
       if (!canSeeRemotePlayer(other)) continue;
@@ -481,7 +617,6 @@ window.addEventListener('DOMContentLoaded', () => {
       drawBrawler(other, otherAlpha, false);
     }
 
-    // Свой игрок
     const selfAlpha = isInBush(player.x, player.y) ? 0.55 : 1;
     drawBrawler(
       { id: myId, name: playerName, x: player.x, y: player.y, facingLeft: player.facingLeft },
@@ -489,24 +624,7 @@ window.addEventListener('DOMContentLoaded', () => {
       true
     );
 
-    // Кусты поверх игроков (создают эффект укрытия)
-    for (let r = 0; r < MAP_ROWS; r++) {
-      for (let c = 0; c < MAP_COLS; c++) {
-        if (mapGrid[r][c] !== 2) continue;
-        const tx = c * TILE;
-        const ty = r * TILE;
-
-        ctx.fillStyle = '#1e8449';
-        ctx.beginPath();
-        ctx.roundRect(tx + 3, ty + 6, TILE - 6, TILE - 9, 14);
-        ctx.fill();
-
-        ctx.fillStyle = '#2ecc71';
-        ctx.beginPath();
-        ctx.roundRect(tx + 6, ty + 4, TILE - 12, TILE - 16, 12);
-        ctx.fill();
-      }
-    }
+    drawMergedBushes();
 
     ctx.restore();
   }
