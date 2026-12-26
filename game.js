@@ -44,7 +44,6 @@ let nickname = store.get('cl5_nick') || '';
 
 function openMenu() {
   $('nickText').textContent = nickname;
-  $('avatar').textContent = [...nickname][0].toUpperCase();
   show('menu');
 }
 function openNick() {
@@ -64,7 +63,6 @@ $('nickForm').onsubmit = e => {
   playMusic();
   openMenu();
 };
-$('nickChip').onclick = openNick;
 
 // Загрузка: полоска идёт минимум 2.5 секунды и ждёт картинку
 let loaded = false;
@@ -352,9 +350,13 @@ function drawBushRow(y, x0, x1, time) {
     }
 }
 
+// Враг в кустах не виден, пока ты далеко от него
+const REVEAL = T * 2.5;
+const unseen = p => inBush(p) && Math.hypot(p.x - player.x, p.y - player.y) > REVEAL;
+
 function drawPlayer(p, mine) {
   const hiding = inBush(p);
-  if (hiding && !mine) return; // соперники в кустах невидимы
+  if (!mine && unseen(p)) return;
   const { x, y } = p;
   ctx.globalAlpha = hiding ? 0.65 : 1;
   const bob = p.moving ? Math.abs(Math.sin(p.walk)) * 5 : 0;
@@ -372,7 +374,7 @@ function drawPlayer(p, mine) {
 }
 // Ник рисуется после кустов, чтобы они его не закрывали
 function drawName(p, name, mine) {
-  if (!mine && inBush(p)) return; // ник тоже прячется в кустах
+  if (!mine && unseen(p)) return; // ник прячется вместе с игроком
   const bob = p.moving ? Math.abs(Math.sin(p.walk)) * 5 : 0;
   const y = p.y + 12 - SIZE - bob;
   ctx.font = '900 18px system-ui,sans-serif'; ctx.textAlign = 'center';
@@ -397,14 +399,15 @@ function draw(time) {
     }
   // Ряды рисуются сверху вниз: то, что ниже игрока, перекрывает его
   const everyone = [player, ...others.values()].sort((a, b) => a.y - b.y);
-  const hidden = inBush(player);
+  
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) drawTile(MAP[y][x], x * T, y * T, time);
     drawBushRow(y, x0, x1, time);
     for (const p of everyone)
-      if (Math.floor(p.y / T) === y && !(p === player && hidden)) drawPlayer(p, p === player);
+      if (Math.floor(p.y / T) === y && !inBush(p)) drawPlayer(p, p === player);
   }
-  if (hidden) drawPlayer(player, true); // себя в кустах видно полупрозрачно
+  // кто в кустах: себя видно всегда, врага только вблизи (полупрозрачно)
+  for (const p of everyone) if (inBush(p)) drawPlayer(p, p === player);
   for (const p of others.values()) drawName(p, p.name, false);
   drawName(player, nickname, true);
   ctx.restore();
@@ -420,18 +423,21 @@ function loop(now) {
   draw(now / 1000);
   frame = requestAnimationFrame(loop);
 }
-// Android умеет сам повернуть экран; на iPhone появится просьба повернуть
-async function goLandscape() {
-  if (!matchMedia('(pointer: coarse)').matches) return;
+// Полный экран при любом нажатии (iPhone в браузере этого не умеет)
+async function goFullscreen() {
+  const el = document.documentElement;
+  if (document.fullscreenElement || document.webkitFullscreenElement) return;
   try {
-    await document.documentElement.requestFullscreen();
+    if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
     await screen.orientation.lock('landscape');
   } catch {}
 }
+addEventListener('pointerup', goFullscreen, true);
+addEventListener('click', goFullscreen, true);
 addEventListener('orientationchange', () => { keys.clear(); release(); });
 
 $('play').onclick = () => {
-  goLandscape();
   show('game');
   resize();
   keys.clear();
