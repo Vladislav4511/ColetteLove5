@@ -48,9 +48,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   shellyImg.onerror = tryLoadShelly;
-  if (menuShellyImg) {
-    menuShellyImg.onerror = tryLoadShelly;
-  }
+  if (menuShellyImg) menuShellyImg.onerror = tryLoadShelly;
   tryLoadShelly();
 
   // === АВТОПОДБОР МУЗЫКИ ===
@@ -82,9 +80,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (musicMuted || musicMissing || !menuMusic) return;
     menuMusic.volume = 0.6;
     const p = menuMusic.play();
-    if (p && typeof p.catch === 'function') {
-      p.catch(() => {});
-    }
+    if (p && typeof p.catch === 'function') p.catch(() => {});
   }
 
   document.addEventListener('touchstart', tryPlayMusic, { passive: true });
@@ -226,16 +222,17 @@ window.addEventListener('DOMContentLoaded', () => {
     facingLeft: false
   };
 
-  // === НАДЁЖНЫЙ МОБИЛЬНЫЙ ДЖОЙСТИК ===
+  // === УНИВЕРСАЛЬНЫЙ ДЖОЙСТИК (POINTER + TOUCH) ===
   const joystickZone = document.getElementById('joystickZone');
   const joystickBase = document.getElementById('joystickBase');
   const joystickStick = document.getElementById('joystickStick');
 
-  let joyTouchId = null;
+  let activePointerId = null;
   let joyVector = { x: 0, y: 0 };
   const MAX_JOY_DIST = 44;
+  const invertControls = false;
 
-  function updateStick(clientX, clientY) {
+  function setStickFromCoords(clientX, clientY) {
     if (!joystickBase || !joystickStick) return;
     const rect = joystickBase.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
@@ -245,58 +242,54 @@ window.addEventListener('DOMContentLoaded', () => {
     let dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
 
-    if (dist > MAX_JOY_DIST) {
+    if (dist > MAX_JOY_DIST && dist > 0) {
       dx = (dx / dist) * MAX_JOY_DIST;
       dy = (dy / dist) * MAX_JOY_DIST;
     }
 
     joystickStick.style.transform = `translate(${dx}px, ${dy}px)`;
-    joyVector.x = dx / MAX_JOY_DIST;
-    joyVector.y = dy / MAX_JOY_DIST;
+
+    let vx = dx / MAX_JOY_DIST;
+    let vy = dy / MAX_JOY_DIST;
+    if (invertControls) {
+      vx = -vx;
+      vy = -vy;
+    }
+    joyVector.x = vx;
+    joyVector.y = vy;
   }
 
-  function resetStick() {
-    joyTouchId = null;
+  function clearStick() {
+    activePointerId = null;
     joyVector.x = 0;
     joyVector.y = 0;
     if (joystickStick) joystickStick.style.transform = 'translate(0px, 0px)';
   }
 
   if (joystickZone) {
-    joystickZone.addEventListener('touchstart', (e) => {
+    joystickZone.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       tryPlayMusic();
-      if (joyTouchId !== null) return;
-      const t = e.changedTouches[0];
-      joyTouchId = t.identifier;
-      updateStick(t.clientX, t.clientY);
+      activePointerId = e.pointerId;
+      try { joystickZone.setPointerCapture(e.pointerId); } catch (_) {}
+      setStickFromCoords(e.clientX, e.clientY);
     }, { passive: false });
 
-    joystickZone.addEventListener('touchmove', (e) => {
+    joystickZone.addEventListener('pointermove', (e) => {
+      if (activePointerId !== e.pointerId) return;
       e.preventDefault();
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        const t = e.changedTouches[i];
-        if (t.identifier === joyTouchId) {
-          updateStick(t.clientX, t.clientY);
-          break;
-        }
-      }
+      setStickFromCoords(e.clientX, e.clientY);
     }, { passive: false });
 
-    const endTouch = (e) => {
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === joyTouchId) {
-          resetStick();
-          break;
-        }
-      }
+    const releasePointer = (e) => {
+      if (activePointerId === e.pointerId) clearStick();
     };
-
-    joystickZone.addEventListener('touchend', endTouch, { passive: false });
-    joystickZone.addEventListener('touchcancel', endTouch, { passive: false });
+    joystickZone.addEventListener('pointerup', releasePointer);
+    joystickZone.addEventListener('pointercancel', releasePointer);
+    joystickZone.addEventListener('lostpointercapture', clearStick);
   }
 
-  // Клавиатура для тестов
+  // Клавиатура
   const keys = {};
   window.addEventListener('keydown', (e) => { keys[e.code] = true; });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -330,20 +323,19 @@ window.addEventListener('DOMContentLoaded', () => {
     if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
     if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
 
-    const len = Math.hypot(moveX, moveY);
-    if (len > 1) {
-      moveX /= len;
-      moveY /= len;
+    const mag = Math.hypot(moveX, moveY);
+    if (mag > 1) {
+      moveX /= mag;
+      moveY /= mag;
     }
 
-    if (moveX < -0.1) player.facingLeft = true;
-    if (moveX > 0.1) player.facingLeft = false;
+    if (Math.abs(moveX) > 0.08) player.facingLeft = moveX < 0;
 
-    const nextX = player.x + moveX * player.speed * dt;
-    const nextY = player.y + moveY * player.speed * dt;
+    const stepX = moveX * player.speed * dt;
+    const stepY = moveY * player.speed * dt;
 
-    if (!isColliding(nextX, player.y, player.radius)) player.x = nextX;
-    if (!isColliding(player.x, nextY, player.radius)) player.y = nextY;
+    if (!isColliding(player.x + stepX, player.y, player.radius)) player.x += stepX;
+    if (!isColliding(player.x, player.y + stepY, player.radius)) player.y += stepY;
   }
 
   function draw() {
