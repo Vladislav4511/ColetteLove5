@@ -15,14 +15,12 @@ app.get('*', (req, res) => {
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
-// Карта Столкновения: 0 = песок, 1 = стена, 2 = куст
-const MAP_COLS = 38;
-const MAP_ROWS = 28;
+const MAP_COLS = 50;
+const MAP_ROWS = 36;
 
 function createShowdownMap() {
   const grid = Array.from({ length: MAP_ROWS }, () => Array(MAP_COLS).fill(0));
 
-  // Рамка из стен
   for (let r = 0; r < MAP_ROWS; r++) {
     grid[r][0] = 1;
     grid[r][MAP_COLS - 1] = 1;
@@ -32,44 +30,43 @@ function createShowdownMap() {
     grid[MAP_ROWS - 1][c] = 1;
   }
 
-  // Стены без кустов (центр и симметричные блоки)
-  const pureWalls = [
-    [12, 17], [12, 18], [12, 19], [12, 20],
-    [15, 17], [15, 18], [15, 19], [15, 20],
-    [6, 9], [6, 10], [21, 27], [21, 28],
-    [6, 27], [6, 28], [21, 9], [21, 10]
-  ];
-  for (const [r, c] of pureWalls) {
-    if (grid[r] && grid[r][c] !== undefined) grid[r][c] = 1;
-  }
+  const fillRect = (r1, c1, r2, c2, val) => {
+    for (let r = r1; r <= r2; r++) {
+      for (let c = c1; c <= c2; c++) {
+        if (grid[r] && grid[r][c] !== undefined) grid[r][c] = val;
+      }
+    }
+  };
+
+  // Стены без кустов
+  fillRect(16, 23, 19, 26, 1);
+  fillRect(8, 12, 9, 15, 1);
+  fillRect(26, 34, 27, 37, 1);
+  fillRect(8, 35, 11, 36, 1);
+  fillRect(24, 13, 27, 14, 1);
 
   // Стены с кустами рядом
-  const walledBushClusters = [
-    { wr: 4, wc: 6, bush: [[3, 6], [4, 5], [5, 6]] },
-    { wr: 4, wc: 31, bush: [[3, 31], [4, 32], [5, 31]] },
-    { wr: 23, wc: 6, bush: [[22, 6], [23, 5], [24, 6]] },
-    { wr: 23, wc: 31, bush: [[22, 31], [23, 32], [24, 31]] },
-    { wr: 10, wc: 13, bush: [[9, 13], [10, 12], [11, 13]] },
-    { wr: 17, wc: 24, bush: [[16, 24], [17, 25], [18, 24]] }
-  ];
+  fillRect(5, 7, 6, 8, 1);
+  fillRect(4, 6, 7, 6, 2);
+  fillRect(5, 9, 6, 9, 2);
 
-  for (const cluster of walledBushClusters) {
-    grid[cluster.wr][cluster.wc] = 1;
-    for (const [br, bc] of cluster.bush) {
-      if (grid[br][bc] === 0) grid[br][bc] = 2;
-    }
-  }
+  fillRect(29, 41, 30, 42, 1);
+  fillRect(28, 43, 31, 43, 2);
+  fillRect(29, 40, 30, 40, 2);
 
-  // Дополнительные кустовые поляны
-  const bushPatches = [
-    [8, 18], [8, 19], [9, 18], [9, 19],
-    [18, 18], [18, 19], [19, 18], [19, 19],
-    [13, 6], [14, 6], [13, 31], [14, 31],
-    [3, 18], [3, 19], [24, 18], [24, 19]
-  ];
-  for (const [r, c] of bushPatches) {
-    if (grid[r][c] === 0) grid[r][c] = 2;
-  }
+  fillRect(12, 6, 13, 7, 1);
+  fillRect(11, 6, 14, 6, 2);
+
+  fillRect(22, 42, 23, 43, 1);
+  fillRect(21, 43, 24, 43, 2);
+
+  // Слитные кустовые массивы
+  fillRect(11, 21, 13, 28, 2);
+  fillRect(22, 21, 24, 28, 2);
+  fillRect(4, 23, 6, 26, 2);
+  fillRect(29, 23, 31, 26, 2);
+  fillRect(16, 11, 19, 14, 2);
+  fillRect(16, 35, 19, 38, 2);
 
   return grid;
 }
@@ -79,12 +76,11 @@ const players = new Map();
 let nextId = 1;
 
 function getSpawn(id) {
-  // Игрок 1 слева, игрок 2 справа (и далее по кругу)
   const spawns = [
-    { x: 5 * 64 + 32, y: 14 * 64 + 32 },
-    { x: 32 * 64 + 32, y: 14 * 64 + 32 },
-    { x: 19 * 64 + 32, y: 4 * 64 + 32 },
-    { x: 19 * 64 + 32, y: 23 * 64 + 32 }
+    { x: 6 * 64 + 32, y: 18 * 64 + 32 },
+    { x: 43 * 64 + 32, y: 18 * 64 + 32 },
+    { x: 25 * 64 + 32, y: 6 * 64 + 32 },
+    { x: 25 * 64 + 32, y: 29 * 64 + 32 }
   ];
   return spawns[(id - 1) % spawns.length];
 }
@@ -108,6 +104,7 @@ wss.on('connection', (ws) => {
   players.set(id, {
     id,
     name: `Игрок ${id}`,
+    brawler: 'shelly',
     x: spawn.x,
     y: spawn.y,
     facingLeft: false
@@ -135,8 +132,11 @@ wss.on('connection', (ws) => {
     const p = players.get(id);
     if (!p) return;
 
-    if (msg.type === 'join' && typeof msg.name === 'string') {
-      p.name = msg.name.trim().slice(0, 16) || `Игрок ${id}`;
+    if (msg.type === 'join') {
+      if (typeof msg.name === 'string') {
+        p.name = msg.name.trim().slice(0, 16) || `Игрок ${id}`;
+      }
+      if (msg.brawler === 'shelly') p.brawler = 'shelly';
       broadcastState();
     } else if (msg.type === 'move') {
       if (typeof msg.x === 'number' && typeof msg.y === 'number') {
@@ -144,6 +144,7 @@ wss.on('connection', (ws) => {
         p.y = Math.max(64, Math.min((MAP_ROWS - 1) * 64, msg.y));
       }
       p.facingLeft = Boolean(msg.facingLeft);
+      if (msg.brawler === 'shelly') p.brawler = 'shelly';
       broadcastState();
     }
   });
