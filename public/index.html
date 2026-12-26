@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ColetteLove5</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Музыка меню -->
+  <audio id="menuMusic" src="menu.mp3" loop preload="auto"></audio>
+
+  <!-- 1. Экран загрузки -->
+  <div id="loadingScreen" class="screen active">
+    <div class="logo-box">
+      <h1 class="game-title">ColetteLove5</h1>
+      <div class="loader-bar-bg">
+        <div id="loaderBar" class="loader-bar-fill"></div>
+      </div>
+      <p id="loadingText">Загрузка... 0%</p>
+    </div>
+  </div>
+
+  <!-- 2. Окно ввода никнейма -->
+  <div id="nickScreen" class="screen">
+    <div class="nick-modal">
+      <h2>КАК ТЕБЯ ЗОВУТ?</h2>
+      <p>Введи свой никнейм для игры</p>
+      <input type="text" id="nickInput" maxlength="16" placeholder="Твой никнейм..." autocomplete="off">
+      <button id="saveNickBtn" class="action-btn">ГОТОВО</button>
+    </div>
+  </div>
+
+  <!-- 3. Главное меню -->
+  <div id="menuScreen" class="screen">
+    <div class="top-bar">
+      <div class="player-badge">
+        <span id="playerNameDisplay">Игрок</span>
+      </div>
+      <button id="soundToggleBtn" class="icon-btn">🔊</button>
+    </div>
+
+    <div class="center-stage">
+      <div class="brawler-glow"></div>
+      <img src="shelly.png" alt="Шелли" class="menu-shelly" onerror="this.src=''; this.alt='[shelly.png не найден]';">
+      <div class="brawler-name">ШЕЛЛИ</div>
+    </div>
+
+    <div class="bottom-bar">
+      <button id="playBtn" class="white-play-btn">ИГРАТЬ</button>
+    </div>
+  </div>
+
+  <!-- 4. Игровой мир -->
+  <div id="gameScreen" class="screen">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD сверху -->
+    <div class="game-hud">
+      <button id="exitToMenuBtn" class="exit-btn">← МЕНЮ</button>
+      <div class="game-nick-badge" id="gameNickDisplay">Игрок</div>
+    </div>
+
+    <!-- Виртуальный джойстик (для телефона) -->
+    <div id="joystickZone">
+      <div id="joystickBase">
+        <div id="joystickStick"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
