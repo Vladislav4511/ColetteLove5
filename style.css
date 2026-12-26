@@ -10,10 +10,9 @@ html,body{height:100%;overflow:hidden;background:#0d3b26;color:#fff;
 .screen>*{position:relative}
 @keyframes in{from{opacity:0}to{opacity:1}}
 
-.logo{font-size:clamp(34px,11vw,72px);font-weight:900;font-style:italic;transform:rotate(-3deg);
-  text-shadow:0 2px 0 #04150d,0 6px 0 #04150d,0 12px 24px #0008}
-.logo b{color:#ffd23f;font-size:1.3em;margin-left:4px}
-.logo.small{font-size:clamp(28px,8.5vw,52px)}
+.wordmark{width:min(640px,86vw);height:auto;overflow:visible}
+.wordmark text{text-anchor:middle;font-family:"Arial Black",system-ui,sans-serif;font-weight:900;font-size:96px;
+  fill:#2f8cff;stroke:#000;stroke-width:16px;stroke-linejoin:round;paint-order:stroke}
 
 .bar{width:min(320px,75vw);height:22px;border-radius:14px;background:#04150d;padding:4px;margin-top:4vh}
 .bar i{display:block;height:100%;width:0;border-radius:10px;background:linear-gradient(#ffe27a,#ffb81f)}
@@ -28,26 +27,41 @@ input.bad{animation:shake .3s}
 @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 
 button{font:inherit;color:inherit;cursor:pointer;border:0;touch-action:manipulation}
-.white{background:#fff;color:#0d3b26;font-size:22px;font-weight:900;padding:15px;border-radius:18px;
-  box-shadow:0 6px 0 #9fbfae,0 14px 24px #0007}
-.white:active{transform:translateY(5px);box-shadow:0 1px 0 #9fbfae}
-.play{width:min(300px,78vw);font-size:34px;font-style:italic;letter-spacing:2px;animation:pulse 1.8s ease-in-out infinite}
-@keyframes pulse{50%{scale:1.045}}
+/* Фирменные кнопки: срезанные углы, золотой кант и «пришитая» строчка */
+.white{position:relative;background:#fff;color:#0d3b26;font-size:22px;font-weight:900;padding:14px 26px;
+  clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
+.white::after{content:"";position:absolute;inset:6px;border:2px dashed #2c8a5a88}
+.white:active{scale:.95}
 
-.chip{position:fixed;z-index:5;background:#04150dbb;border-radius:14px;padding:10px 16px;font-size:17px;
-  top:calc(12px + env(safe-area-inset-top))}
-#nickChip,#back{left:12px}
-#nickChip{position:absolute}
-#sound{right:12px;min-width:46px}
-#sound.off{opacity:.45;text-decoration:line-through}
+.playBtn{position:absolute;background:none;display:flex;align-items:center;
+  right:max(24px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));
+  filter:drop-shadow(0 7px 0 #04150d) drop-shadow(0 8px 14px #0008);transition:scale .1s}
+.playBtn:active{scale:.93}
+.face{position:relative;overflow:hidden;width:clamp(180px,25vw,300px);height:clamp(70px,19vh,104px);margin-left:-38px;
+  display:flex;align-items:center;justify-content:center;padding-left:24px;background:#fff;color:#0d3b26;
+  font-size:clamp(26px,8vh,40px);font-weight:900;font-style:italic;letter-spacing:2px;
+  clip-path:polygon(0 8%,88% 0,100% 50%,88% 100%,0 92%)}
+.face::before{content:"";position:absolute;inset:8px 22px 8px 8px;border:2px dashed #2c8a5a88;border-radius:8px}
+.face::after{content:"";position:absolute;top:0;bottom:0;width:40px;left:-60px;transform:skewX(-20deg);
+  background:linear-gradient(90deg,transparent,#ffd23f99,transparent);animation:shine 2.8s infinite}
+@keyframes shine{55%,100%{left:120%}}
+.medal{position:relative;z-index:1;width:clamp(74px,20vh,108px);aspect-ratio:1;border-radius:50% 50% 50% 14px;
+  background:#ff5c93;border:5px solid #fff;box-shadow:inset 0 0 0 4px #ffd23f;display:grid;place-items:center;rotate:-6deg}
+.medal b{width:40%;height:46%;margin-left:8%;background:#fff;clip-path:polygon(0 0,100% 50%,0 100%)}
 
+.chip{position:fixed;z-index:5;top:calc(12px + env(safe-area-inset-top));height:46px;display:flex;align-items:center;gap:10px;
+  padding:0 22px;font-size:17px;font-weight:900;background:linear-gradient(#1d6a45,#0b3420);
+  clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,14px 100%,0 50%)}
+.chip:active{scale:.93}
+#nickChip{position:absolute;left:12px;padding-left:12px}
+#avatar{width:30px;height:30px;display:grid;place-items:center;background:#ff5c93;border:2px solid #fff;
+  border-radius:50% 50% 50% 6px;font-style:normal}
+#back{left:12px}
 .hero{width:min(300px,75vw);height:min(330px,40vh);display:flex;align-items:flex-end;justify-content:center}
-#heroSlot{position:relative;height:100%;width:100%;display:flex;align-items:flex-end;justify-content:center;padding-bottom:18px}
-#heroSlot>*{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 8px 8px #0008);
-  animation:float 2.6s ease-in-out infinite}
+#heroSlot{position:relative;z-index:1;height:100%;width:100%;display:flex;align-items:flex-end;justify-content:center;padding-bottom:18px}
+#heroSlot>*{max-width:100%;max-height:100%;object-fit:contain;animation:float 2.6s ease-in-out infinite}
 @keyframes float{50%{transform:translateY(-10px)}}
 .glow{position:absolute;inset:0;background:radial-gradient(closest-side,#7dffb044,transparent);animation:pulse 3s infinite}
-.podium{position:absolute;bottom:0;width:80%;height:38px;border-radius:50%;background:#2c8a5a;box-shadow:0 8px 0 #06190f}
 .heroName{font-size:24px;letter-spacing:4px;margin-top:8px;text-shadow:0 3px 0 #04150d}
 
 #game{position:fixed;inset:0;touch-action:none}
@@ -57,24 +71,18 @@ canvas{display:block;width:100%;height:100%}
 #stick i{position:absolute;left:36px;top:36px;width:52px;height:52px;border-radius:50%;background:#fffd}
 
 /* Меню в горизонтальном виде: Шелли по центру, кнопка справа снизу */
-#menu .logo{position:absolute;top:calc(64px + env(safe-area-inset-top));left:max(24px,env(safe-area-inset-left));font-size:clamp(28px,5vw,60px)}
 #menu .hero{position:absolute;left:50%;bottom:11vh;translate:-50% 0;width:min(320px,34vw);height:78vh}
 #menu .heroName{position:absolute;left:0;right:0;bottom:2vh;margin:0;font-size:clamp(16px,5vh,26px)}
-#menu .play{position:absolute;right:max(28px,env(safe-area-inset-right));bottom:max(28px,env(safe-area-inset-bottom));width:clamp(190px,26vw,320px)}
 #nickChip{left:max(12px,env(safe-area-inset-left))}
-#sound{right:max(12px,env(safe-area-inset-right))}
 #back{left:max(12px,env(safe-area-inset-left))}
 
 @media (max-height:520px){
   .screen{gap:2vh;padding:8px}
-  .logo{font-size:42px}
-  .logo.small{font-size:30px}
   .bar{margin-top:2vh}
   form{gap:9px}
   label{font-size:18px}
   input{font-size:19px;padding:8px}
-  form .white{padding:9px}
-  .play{font-size:28px;padding:11px}
+  form .white{padding:10px}
 }
 
 /* Просьба повернуть телефон */
@@ -82,3 +90,36 @@ canvas{display:block;width:100%;height:100%}
 .phone{width:64px;height:112px;border:6px solid #fff;border-radius:14px;animation:turn 2s ease-in-out infinite}
 @keyframes turn{0%,25%{rotate:0deg}70%,100%{rotate:-90deg}}
 @media (orientation:portrait){#rotate{display:flex}}
+
+#online{position:fixed;top:calc(12px + env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));font-size:16px;font-weight:900;text-shadow:0 2px 3px #000;pointer-events:none}
+
+/* Бойцы */
+.sideBtn{position:absolute;left:max(20px,env(safe-area-inset-left));top:62%;display:flex;align-items:center;gap:10px;
+  padding:10px 34px 10px 12px;background:#fff;color:#0d3b26;font-size:22px;font-weight:900;font-style:italic;
+  clip-path:polygon(0 0,86% 0,100% 50%,86% 100%,0 100%)}
+.sideBtn:active{scale:.94}
+.medal.mini{width:44px;border-width:3px;box-shadow:inset 0 0 0 2px #ffd23f;color:#fff;font-style:normal;font-size:19px}
+h2{font-size:30px;font-style:italic;letter-spacing:2px}
+#fightersBack{left:max(12px,env(safe-area-inset-left))}
+.cards{display:flex;gap:4vw;justify-content:center}
+.card{display:flex;flex-direction:column;align-items:center;gap:4px;width:clamp(140px,24vw,220px);height:min(64vh,320px);
+  padding:12px;background:linear-gradient(#2c8a5a,#0f4a2d);border:4px solid #fff;border-radius:26px 8px}
+.card:active{scale:.96}
+.card .pic{flex:1;min-height:0;width:100%}
+.card b{font-size:20px;letter-spacing:2px}
+.card small{font-size:13px;font-weight:900;color:#ffd23f;min-height:16px}
+.card.locked{background:linear-gradient(#4a5a54,#1f2b26);border-color:#8fa39a}
+.pic{display:flex;align-items:center;justify-content:center}
+.pic img{width:100%;height:100%;object-fit:contain}
+.locked .pic img,#mPic.locked img{filter:grayscale(1) brightness(.55)}
+.unknown{font-size:72px;font-weight:900;color:#ffffff55;font-style:normal}
+#modal{position:fixed;inset:0;z-index:10;background:#000a;display:flex;align-items:center;justify-content:center;padding:14px;animation:in .25s}
+.window{position:relative;display:flex;gap:18px;width:min(640px,100%);height:min(330px,100%);padding:18px;
+  background:#0f4a2d;border:4px solid #fff;border-radius:34px 10px}
+.window .pic{width:38%;min-height:0;flex:none}
+.info{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;text-align:left;min-width:0;overflow:auto}
+.info h3{font-size:28px;font-style:italic;color:#ffd23f}
+.info p{font-size:clamp(14px,4.2vh,18px);line-height:1.4}
+.info .white{align-self:flex-start;flex:none}
+.info .white:disabled{background:#8fa39a;cursor:default;scale:1}
+#close{position:absolute;top:8px;right:10px;width:38px;height:38px;border-radius:50% 50% 50% 8px;background:#ff5c93;font-weight:900}

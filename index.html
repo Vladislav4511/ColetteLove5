@@ -10,13 +10,14 @@
 <body>
 
 <section id="loading" class="screen">
-  <h1 class="logo">ColetteLove<b>5</b></h1>
+  <svg class="wordmark" viewBox="0 0 700 150" role="img" aria-label="ColetteLove5">
+    <text x="350" y="108" textLength="640" lengthAdjust="spacingAndGlyphs">ColetteLove5</text>
+  </svg>
   <div class="bar"><i id="fill"></i></div>
   <p id="percent">0%</p>
 </section>
 
 <section id="nick" class="screen hidden">
-  <h1 class="logo small">ColetteLove<b>5</b></h1>
   <form id="nickForm">
     <label for="nickInput">Как тебя зовут, боец?</label>
     <input id="nickInput" maxlength="14" placeholder="Твой никнейм" autocomplete="off">
@@ -25,26 +26,48 @@
 </section>
 
 <section id="menu" class="screen hidden">
-  <button id="nickChip" class="chip" title="Сменить ник"></button>
-  <h1 class="logo small">ColetteLove<b>5</b></h1>
+  <button id="nickChip" class="chip" title="Сменить ник"><i id="avatar"></i><span id="nickText"></span></button>
   <div class="hero">
     <div class="glow"></div>
     <div id="heroSlot"></div>
-    <div class="podium"></div>
   </div>
   <p class="heroName">ШЕЛЛИ</p>
-  <button id="play" class="white play">ИГРАТЬ</button>
+  <button id="openFighters" class="sideBtn"><span class="medal mini">★</span><span>БОЙЦЫ</span></button>
+  <button id="play" class="playBtn">
+    <span class="medal"><b></b></span>
+    <span class="face">ИГРАТЬ</span>
+  </button>
+</section>
+
+<section id="fighters" class="screen hidden">
+  <button id="fightersBack" class="chip">◀ Назад</button>
+  <h2>БОЙЦЫ</h2>
+  <div class="cards">
+    <button class="card" data-id="shelly"><span class="pic"></span><b>ШЕЛЛИ</b><small></small></button>
+    <button class="card locked" data-id="squeak"><span class="pic"></span><b>СКВИК</b><small></small></button>
+  </div>
+  <div id="modal" class="hidden">
+    <div class="window">
+      <button id="close" aria-label="Закрыть">✕</button>
+      <div id="mPic" class="pic"></div>
+      <div class="info">
+        <h3 id="mName"></h3>
+        <p id="mText"></p>
+        <button id="choose" class="white"></button>
+      </div>
+    </div>
+  </div>
 </section>
 
 <section id="game" class="hidden">
   <canvas id="canvas"></canvas>
-  <button id="back" class="chip">‹ Меню</button>
+  <button id="back" class="chip">◀ Меню</button>
+  <div id="online"></div>
   <div id="stick" class="hidden"><i></i></div>
 </section>
 
 <div id="rotate"><div class="phone"></div><p>Поверни телефон горизонтально</p></div>
 
-<button id="sound" class="chip" aria-label="Музыка">♪</button>
 <script src="game.js"></script>
 </body>
 </html>
