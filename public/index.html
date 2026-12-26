@@ -8,7 +8,11 @@
 </head>
 <body>
   <!-- Музыка меню -->
-  <audio id="menuMusic" src="menu.mp3" loop preload="auto"></audio>
+  <audio id="menuMusic" loop preload="auto" playsinline>
+    <source src="./menu.mp3" type="audio/mpeg">
+    <source src="menu.mp3" type="audio/mpeg">
+    <source src="./Menu.mp3" type="audio/mpeg">
+  </audio>
 
   <!-- 1. Экран загрузки -->
   <div id="loadingScreen" class="screen active">
@@ -42,7 +46,7 @@
 
     <div class="center-stage">
       <div class="brawler-glow"></div>
-      <img src="shelly.png" alt="Шелли" class="menu-shelly" onerror="this.src=''; this.alt='[shelly.png не найден]';">
+      <img id="menuShellyImg" src="./shelly.png" alt="Шелли" class="menu-shelly">
       <div class="brawler-name">ШЕЛЛИ</div>
     </div>
 
@@ -61,7 +65,7 @@
       <div class="game-nick-badge" id="gameNickDisplay">Игрок</div>
     </div>
 
-    <!-- Виртуальный джойстик (для телефона) -->
+    <!-- Виртуальный джойстик -->
     <div id="joystickZone">
       <div id="joystickBase">
         <div id="joystickStick"></div>
