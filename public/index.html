@@ -37,17 +37,53 @@
       <div class="player-badge">
         <span id="playerNameDisplay">Игрок</span>
       </div>
-      <button id="soundToggleBtn" class="icon-btn">🔊</button>
+      <div class="top-actions">
+        <button id="brawlersBtn" class="brawlers-btn">БОЙЦЫ</button>
+        <button id="soundToggleBtn" class="icon-btn">🔊</button>
+      </div>
     </div>
 
     <div class="center-stage">
       <div class="brawler-glow"></div>
       <img id="menuShellyImg" src="./shelly.png" alt="Шелли" class="menu-shelly">
-      <div class="brawler-name">ШЕЛЛИ</div>
+      <div class="brawler-name" id="menuBrawlerName">ШЕЛЛИ</div>
     </div>
 
     <div class="bottom-bar">
       <button id="playBtn" class="white-play-btn">ИГРАТЬ</button>
+    </div>
+  </div>
+
+  <!-- Экран бойцов -->
+  <div id="brawlersScreen" class="screen">
+    <div class="brawlers-header">
+      <button id="closeBrawlersBtn" class="exit-btn">← НАЗАД</button>
+      <h2>БОЙЦЫ</h2>
+      <div style="width: 84px;"></div>
+    </div>
+
+    <div class="brawlers-layout">
+      <div class="brawlers-grid">
+        <button id="cardShelly" class="brawler-card selected" type="button">
+          <img id="cardShellyImg" src="./shelly.png" alt="Шелли">
+          <span>ШЕЛЛИ</span>
+        </button>
+
+        <button id="cardSqueak" class="brawler-card locked" type="button">
+          <div class="lock-badge">🔒</div>
+          <div class="squeak-avatar">СК</div>
+          <span>СКВИК</span>
+        </button>
+      </div>
+
+      <div class="brawler-details">
+        <h3 id="detailName">ШЕЛЛИ</h3>
+        <div id="detailStatus" class="detail-status unlocked">Выбран</div>
+        <p id="detailDesc">
+          Шелли — идеальный рейнджер. Она ответственная, выносливая и непревзойдённо обращается с ружьём, и ей непонятно, как Мико перетянул всё внимание на себя.
+        </p>
+        <button id="selectBrawlerBtn" class="action-btn">ВЫБРАТЬ</button>
+      </div>
     </div>
   </div>
 
