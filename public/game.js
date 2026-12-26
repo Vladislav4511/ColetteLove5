@@ -1,5 +1,4 @@
 window.addEventListener('DOMContentLoaded', () => {
-  // Элементы интерфейса
   const loadingScreen = document.getElementById('loadingScreen');
   const loaderBar = document.getElementById('loaderBar');
   const loadingText = document.getElementById('loadingText');
@@ -11,6 +10,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const menuScreen = document.getElementById('menuScreen');
   const playerNameDisplay = document.getElementById('playerNameDisplay');
   const soundToggleBtn = document.getElementById('soundToggleBtn');
+  const menuShellyImg = document.getElementById('menuShellyImg');
   const playBtn = document.getElementById('playBtn');
 
   const gameScreen = document.getElementById('gameScreen');
@@ -18,32 +18,88 @@ window.addEventListener('DOMContentLoaded', () => {
   const gameNickDisplay = document.getElementById('gameNickDisplay');
   const menuMusic = document.getElementById('menuMusic');
 
-  // Безопасная работа с localStorage (чтобы не падало на мобильных)
   let playerName = '';
   try {
     playerName = localStorage.getItem('coletteLove5_nick') || '';
-  } catch (e) {
-    playerName = '';
-  }
+  } catch (e) {}
 
   let musicMuted = false;
+  let musicMissing = false;
   let inGame = false;
   let loadingFinished = false;
 
-  // === ЗАПУСК МУЗЫКИ ===
+  // === АВТОПОДБОР ТЕКСТУРЫ ШЕЛЛИ ===
+  const shellyCandidates = [
+    './shelly.png',
+    'shelly.png',
+    './Shelly.png',
+    './SHELLY.png',
+    './shelly.webp',
+    './shelly.jpg'
+  ];
+  let shellyIdx = 0;
+  const shellyImg = new Image();
+
+  function tryLoadShelly() {
+    if (shellyIdx >= shellyCandidates.length) return;
+    const src = shellyCandidates[shellyIdx++];
+    shellyImg.src = src;
+    if (menuShellyImg) menuShellyImg.src = src;
+  }
+
+  shellyImg.onerror = tryLoadShelly;
+  if (menuShellyImg) {
+    menuShellyImg.onerror = tryLoadShelly;
+  }
+  tryLoadShelly();
+
+  // === АВТОПОДБОР МУЗЫКИ ===
+  const musicCandidates = ['./menu.mp3', 'menu.mp3', './Menu.mp3', './music/menu.mp3'];
+  let musicIdx = 0;
+
+  function setMusicSource(idx) {
+    if (!menuMusic || idx >= musicCandidates.length) {
+      musicMissing = true;
+      if (soundToggleBtn) soundToggleBtn.textContent = '🔇!';
+      return;
+    }
+    menuMusic.src = musicCandidates[idx];
+    menuMusic.load();
+  }
+
+  if (menuMusic) {
+    menuMusic.addEventListener('error', () => {
+      musicIdx += 1;
+      setMusicSource(musicIdx);
+    });
+    menuMusic.addEventListener('canplaythrough', () => {
+      musicMissing = false;
+      if (!musicMuted && soundToggleBtn) soundToggleBtn.textContent = '🔊';
+    });
+  }
+
   function tryPlayMusic() {
-    if (musicMuted || !menuMusic) return;
-    if (menuMusic.paused) {
-      menuMusic.volume = 0.6;
-      menuMusic.play().catch(() => {});
+    if (musicMuted || musicMissing || !menuMusic) return;
+    menuMusic.volume = 0.6;
+    const p = menuMusic.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {});
     }
   }
 
-  document.addEventListener('pointerdown', tryPlayMusic, { once: false });
+  document.addEventListener('touchstart', tryPlayMusic, { passive: true });
+  document.addEventListener('pointerdown', tryPlayMusic, { passive: true });
 
   if (soundToggleBtn) {
     soundToggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (musicMissing) {
+        musicIdx = 0;
+        musicMissing = false;
+        setMusicSource(0);
+        tryPlayMusic();
+        return;
+      }
       musicMuted = !musicMuted;
       if (menuMusic) menuMusic.muted = musicMuted;
       soundToggleBtn.textContent = musicMuted ? '🔇' : '🔊';
@@ -51,7 +107,6 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // === ПЕРЕКЛЮЧЕНИЕ ЭКРАНОВ ===
   function showScreen(screen) {
     [loadingScreen, nickScreen, menuScreen, gameScreen].forEach(s => {
       if (s) s.classList.remove('active');
@@ -59,40 +114,30 @@ window.addEventListener('DOMContentLoaded', () => {
     if (screen) screen.classList.add('active');
   }
 
-  // === 1. НАДЁЖНАЯ ЗАГРУЗКА (не зависнет на 0%) ===
+  // === ЗАГРУЗКА ===
   function finishLoading() {
     if (loadingFinished) return;
     loadingFinished = true;
     clearInterval(loadInterval);
-
     if (loaderBar) loaderBar.style.width = '100%';
     if (loadingText) loadingText.textContent = 'Готово! 100%';
-
     setTimeout(() => {
-      if (playerName) {
-        openMenu();
-      } else {
-        showScreen(nickScreen);
-      }
+      if (playerName) openMenu();
+      else showScreen(nickScreen);
     }, 250);
   }
 
   let loadProgress = 0;
   const loadInterval = setInterval(() => {
-    loadProgress += 20;
+    loadProgress += 25;
     const pct = Math.min(loadProgress, 100);
     if (loaderBar) loaderBar.style.width = pct + '%';
     if (loadingText) loadingText.textContent = `Загрузка... ${pct}%`;
-
-    if (pct >= 100) {
-      finishLoading();
-    }
+    if (pct >= 100) finishLoading();
   }, 120);
-
-  // Страховка: если что-то пойдёт не так, пустит в игру через 2 секунды
   setTimeout(finishLoading, 2000);
 
-  // === 2. СОХРАНЕНИЕ НИКНЕЙМА ===
+  // === НИКНЕЙМ ===
   if (saveNickBtn) {
     saveNickBtn.addEventListener('click', () => {
       const val = (nickInput ? nickInput.value : '').trim();
@@ -101,36 +146,28 @@ window.addEventListener('DOMContentLoaded', () => {
         return;
       }
       playerName = val;
-      try {
-        localStorage.setItem('coletteLove5_nick', playerName);
-      } catch (e) {}
+      try { localStorage.setItem('coletteLove5_nick', playerName); } catch (e) {}
       tryPlayMusic();
       openMenu();
     });
   }
 
-  if (nickInput) {
-    nickInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && saveNickBtn) saveNickBtn.click();
-    });
-  }
-
-  // === 3. МЕНЮ ===
+  // === МЕНЮ ===
   function openMenu() {
     inGame = false;
     if (playerNameDisplay) playerNameDisplay.textContent = playerName;
     if (gameNickDisplay) gameNickDisplay.textContent = playerName;
     showScreen(menuScreen);
+    tryPlayMusic();
   }
 
-  // === 4. ПЕРЕХОД В ИГРУ (музыка продолжает играть!) ===
+  // === ИГРА ===
   if (playBtn) {
     playBtn.addEventListener('click', () => {
       tryPlayMusic();
       inGame = true;
       showScreen(gameScreen);
       resizeCanvas();
-
       if (document.documentElement.requestFullscreen) {
         document.documentElement.requestFullscreen().catch(() => {});
       }
@@ -143,7 +180,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // === 5. ИГРОВОЙ ДВИЖОК (CANVAS) ===
+  // === CANVAS И КАРТА ===
   const canvas = document.getElementById('gameCanvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
@@ -155,16 +192,11 @@ window.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
 
-  // Текстура Шелли
-  const shellyImg = new Image();
-  shellyImg.src = 'shelly.png';
-
-  // Карта (0 = земля, 1 = блок)
   const TILE = 64;
   const MAP_COLS = 22;
   const MAP_ROWS = 16;
-
   const map = [];
+
   for (let r = 0; r < MAP_ROWS; r++) {
     const row = [];
     for (let c = 0; c < MAP_COLS; c++) {
@@ -186,7 +218,6 @@ window.addEventListener('DOMContentLoaded', () => {
     map.push(row);
   }
 
-  // Игрок (Шелли)
   const player = {
     x: MAP_COLS * TILE * 0.5 - 80,
     y: MAP_ROWS * TILE * 0.5,
@@ -195,28 +226,23 @@ window.addEventListener('DOMContentLoaded', () => {
     facingLeft: false
   };
 
-  // Клавиатура
-  const keys = {};
-  window.addEventListener('keydown', (e) => { keys[e.code] = true; });
-  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-
-  // Виртуальный джойстик
+  // === НАДЁЖНЫЙ МОБИЛЬНЫЙ ДЖОЙСТИК ===
   const joystickZone = document.getElementById('joystickZone');
   const joystickBase = document.getElementById('joystickBase');
   const joystickStick = document.getElementById('joystickStick');
 
-  let joyActive = false;
+  let joyTouchId = null;
   let joyVector = { x: 0, y: 0 };
-  const MAX_JOY_DIST = 42;
+  const MAX_JOY_DIST = 44;
 
-  function handleJoystickMove(clientX, clientY) {
+  function updateStick(clientX, clientY) {
     if (!joystickBase || !joystickStick) return;
     const rect = joystickBase.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
 
-    let dx = clientX - centerX;
-    let dy = clientY - centerY;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
 
     if (dist > MAX_JOY_DIST) {
@@ -229,31 +255,52 @@ window.addEventListener('DOMContentLoaded', () => {
     joyVector.y = dy / MAX_JOY_DIST;
   }
 
-  if (joystickZone) {
-    joystickZone.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      joyActive = true;
-      try { joystickZone.setPointerCapture(e.pointerId); } catch (err) {}
-      handleJoystickMove(e.clientX, e.clientY);
-    });
-
-    joystickZone.addEventListener('pointermove', (e) => {
-      if (!joyActive) return;
-      handleJoystickMove(e.clientX, e.clientY);
-    });
-
-    const resetJoystick = () => {
-      joyActive = false;
-      joyVector.x = 0;
-      joyVector.y = 0;
-      if (joystickStick) joystickStick.style.transform = 'translate(0px, 0px)';
-    };
-
-    joystickZone.addEventListener('pointerup', resetJoystick);
-    joystickZone.addEventListener('pointercancel', resetJoystick);
+  function resetStick() {
+    joyTouchId = null;
+    joyVector.x = 0;
+    joyVector.y = 0;
+    if (joystickStick) joystickStick.style.transform = 'translate(0px, 0px)';
   }
 
-  // Столкновения с блоками
+  if (joystickZone) {
+    joystickZone.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      tryPlayMusic();
+      if (joyTouchId !== null) return;
+      const t = e.changedTouches[0];
+      joyTouchId = t.identifier;
+      updateStick(t.clientX, t.clientY);
+    }, { passive: false });
+
+    joystickZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === joyTouchId) {
+          updateStick(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    const endTouch = (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === joyTouchId) {
+          resetStick();
+          break;
+        }
+      }
+    };
+
+    joystickZone.addEventListener('touchend', endTouch, { passive: false });
+    joystickZone.addEventListener('touchcancel', endTouch, { passive: false });
+  }
+
+  // Клавиатура для тестов
+  const keys = {};
+  window.addEventListener('keydown', (e) => { keys[e.code] = true; });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
   function isColliding(x, y, radius) {
     const left = Math.floor((x - radius) / TILE);
     const right = Math.floor((x + radius) / TILE);
@@ -295,17 +342,12 @@ window.addEventListener('DOMContentLoaded', () => {
     const nextX = player.x + moveX * player.speed * dt;
     const nextY = player.y + moveY * player.speed * dt;
 
-    if (!isColliding(nextX, player.y, player.radius)) {
-      player.x = nextX;
-    }
-    if (!isColliding(player.x, nextY, player.radius)) {
-      player.y = nextY;
-    }
+    if (!isColliding(nextX, player.y, player.radius)) player.x = nextX;
+    if (!isColliding(player.x, nextY, player.radius)) player.y = nextY;
   }
 
   function draw() {
     if (!inGame) return;
-
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     const camX = player.x - canvas.width / 2;
@@ -318,17 +360,14 @@ window.addEventListener('DOMContentLoaded', () => {
       for (let c = 0; c < MAP_COLS; c++) {
         const tx = c * TILE;
         const ty = r * TILE;
-
         if (map[r][c] === 0) {
           ctx.fillStyle = (r + c) % 2 === 0 ? '#14442e' : '#113b28';
           ctx.fillRect(tx, ty, TILE, TILE);
         } else {
           ctx.fillStyle = '#071d13';
           ctx.fillRect(tx, ty, TILE, TILE);
-
           ctx.fillStyle = '#246b49';
           ctx.fillRect(tx + 2, ty + 2, TILE - 4, TILE - 12);
-
           ctx.fillStyle = '#2ecc71';
           ctx.globalAlpha = 0.18;
           ctx.fillRect(tx + 4, ty + 4, TILE - 8, 8);
@@ -337,13 +376,11 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Тень под Шелли
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.beginPath();
     ctx.ellipse(player.x, player.y + 22, 20, 9, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Шелли
     ctx.save();
     ctx.translate(player.x, player.y);
     if (player.facingLeft) ctx.scale(-1, 1);
@@ -358,7 +395,6 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     ctx.restore();
 
-    // Никнейм
     ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
@@ -372,7 +408,6 @@ window.addEventListener('DOMContentLoaded', () => {
   function gameLoop(now) {
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
-
     update(dt);
     draw();
     requestAnimationFrame(gameLoop);
