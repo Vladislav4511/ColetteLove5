@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d3b26">
+<title>ColetteLove5</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section id="loading" class="screen">
+  <h1 class="logo">ColetteLove<b>5</b></h1>
+  <div class="bar"><i id="fill"></i></div>
+  <p id="percent">0%</p>
+</section>
+
+<section id="nick" class="screen hidden">
+  <h1 class="logo small">ColetteLove<b>5</b></h1>
+  <form id="nickForm">
+    <label for="nickInput">Как тебя зовут, боец?</label>
+    <input id="nickInput" maxlength="14" placeholder="Твой никнейм" autocomplete="off">
+    <button class="white" type="submit">Готово</button>
+  </form>
+</section>
+
+<section id="menu" class="screen hidden">
+  <button id="nickChip" class="chip" title="Сменить ник"></button>
+  <h1 class="logo small">ColetteLove<b>5</b></h1>
+  <div class="hero">
+    <div class="glow"></div>
+    <div id="heroSlot"></div>
+    <div class="podium"></div>
+  </div>
+  <p class="heroName">ШЕЛЛИ</p>
+  <button id="play" class="white play">ИГРАТЬ</button>
+</section>
+
+<section id="game" class="hidden">
+  <canvas id="canvas"></canvas>
+  <button id="back" class="chip">‹ Меню</button>
+  <div id="stick" class="hidden"><i></i></div>
+</section>
+
+<div id="rotate"><div class="phone"></div><p>Поверни телефон горизонтально</p></div>
+
+<button id="sound" class="chip" aria-label="Музыка">♪</button>
+<script src="game.js"></script>
+</body>
+</html>
