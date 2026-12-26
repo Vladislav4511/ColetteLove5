@@ -18,25 +18,24 @@ window.addEventListener('DOMContentLoaded', () => {
   const gameNickDisplay = document.getElementById('gameNickDisplay');
   const menuMusic = document.getElementById('menuMusic');
 
-  let playerName = '';
+  let playerName = 'Игрок';
   try {
-    playerName = localStorage.getItem('coletteLove5_nick') || '';
-  } catch (e) {}
+    const saved = localStorage.getItem('coletteLove5_nick');
+    if (saved) playerName = saved;
+  } catch (_) {}
+
+  let hasSavedNick = false;
+  try {
+    hasSavedNick = Boolean(localStorage.getItem('coletteLove5_nick'));
+  } catch (_) {}
 
   let musicMuted = false;
   let musicMissing = false;
   let inGame = false;
   let loadingFinished = false;
 
-  // === АВТОПОДБОР ТЕКСТУРЫ ШЕЛЛИ ===
-  const shellyCandidates = [
-    './shelly.png',
-    'shelly.png',
-    './Shelly.png',
-    './SHELLY.png',
-    './shelly.webp',
-    './shelly.jpg'
-  ];
+  // === ТЕКСТУРА ШЕЛЛИ ===
+  const shellyCandidates = ['./shelly.png', 'shelly.png', './Shelly.png', './shelly.webp', './shelly.jpg'];
   let shellyIdx = 0;
   const shellyImg = new Image();
 
@@ -46,13 +45,12 @@ window.addEventListener('DOMContentLoaded', () => {
     shellyImg.src = src;
     if (menuShellyImg) menuShellyImg.src = src;
   }
-
   shellyImg.onerror = tryLoadShelly;
   if (menuShellyImg) menuShellyImg.onerror = tryLoadShelly;
   tryLoadShelly();
 
-  // === АВТОПОДБОР МУЗЫКИ ===
-  const musicCandidates = ['./menu.mp3', 'menu.mp3', './Menu.mp3', './music/menu.mp3'];
+  // === МУЗЫКА ===
+  const musicCandidates = ['./menu.mp3', 'menu.mp3', './Menu.mp3'];
   let musicIdx = 0;
 
   function setMusicSource(idx) {
@@ -70,7 +68,7 @@ window.addEventListener('DOMContentLoaded', () => {
       musicIdx += 1;
       setMusicSource(musicIdx);
     });
-    menuMusic.addEventListener('canplaythrough', () => {
+    menuMusic.addEventListener('canplay', () => {
       musicMissing = false;
       if (!musicMuted && soundToggleBtn) soundToggleBtn.textContent = '🔊';
     });
@@ -83,8 +81,8 @@ window.addEventListener('DOMContentLoaded', () => {
     if (p && typeof p.catch === 'function') p.catch(() => {});
   }
 
-  document.addEventListener('touchstart', tryPlayMusic, { passive: true });
   document.addEventListener('pointerdown', tryPlayMusic, { passive: true });
+  document.addEventListener('touchstart', tryPlayMusic, { passive: true });
 
   if (soundToggleBtn) {
     soundToggleBtn.addEventListener('click', (e) => {
@@ -104,7 +102,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function showScreen(screen) {
-    [loadingScreen, nickScreen, menuScreen, gameScreen].forEach(s => {
+    [loadingScreen, nickScreen, menuScreen, gameScreen].forEach((s) => {
       if (s) s.classList.remove('active');
     });
     if (screen) screen.classList.add('active');
@@ -118,9 +116,9 @@ window.addEventListener('DOMContentLoaded', () => {
     if (loaderBar) loaderBar.style.width = '100%';
     if (loadingText) loadingText.textContent = 'Готово! 100%';
     setTimeout(() => {
-      if (playerName) openMenu();
+      if (hasSavedNick) openMenu();
       else showScreen(nickScreen);
-    }, 250);
+    }, 200);
   }
 
   let loadProgress = 0;
@@ -130,10 +128,10 @@ window.addEventListener('DOMContentLoaded', () => {
     if (loaderBar) loaderBar.style.width = pct + '%';
     if (loadingText) loadingText.textContent = `Загрузка... ${pct}%`;
     if (pct >= 100) finishLoading();
-  }, 120);
-  setTimeout(finishLoading, 2000);
+  }, 100);
+  setTimeout(finishLoading, 1800);
 
-  // === НИКНЕЙМ ===
+  // === НИК ===
   if (saveNickBtn) {
     saveNickBtn.addEventListener('click', () => {
       const val = (nickInput ? nickInput.value : '').trim();
@@ -142,13 +140,13 @@ window.addEventListener('DOMContentLoaded', () => {
         return;
       }
       playerName = val;
-      try { localStorage.setItem('coletteLove5_nick', playerName); } catch (e) {}
+      hasSavedNick = true;
+      try { localStorage.setItem('coletteLove5_nick', playerName); } catch (_) {}
       tryPlayMusic();
       openMenu();
     });
   }
 
-  // === МЕНЮ ===
   function openMenu() {
     inGame = false;
     if (playerNameDisplay) playerNameDisplay.textContent = playerName;
@@ -158,6 +156,17 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   // === ИГРА ===
+  const canvas = document.getElementById('gameCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+
+  function resizeCanvas() {
+    canvas.width = Math.max(1, window.innerWidth);
+    canvas.height = Math.max(1, window.innerHeight);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
   if (playBtn) {
     playBtn.addEventListener('click', () => {
       tryPlayMusic();
@@ -171,23 +180,10 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   if (exitToMenuBtn) {
-    exitToMenuBtn.addEventListener('click', () => {
-      openMenu();
-    });
+    exitToMenuBtn.addEventListener('click', openMenu);
   }
 
-  // === CANVAS И КАРТА ===
-  const canvas = document.getElementById('gameCanvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-
-  function resizeCanvas() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-  }
-  window.addEventListener('resize', resizeCanvas);
-  resizeCanvas();
-
+  // === КАРТА ===
   const TILE = 64;
   const MAP_COLS = 22;
   const MAP_ROWS = 16;
@@ -203,8 +199,8 @@ window.addEventListener('DOMContentLoaded', () => {
         (r === 4 && c >= 15 && c <= 17) ||
         (r === 11 && c >= 4 && c <= 6) ||
         (r === 11 && c >= 15 && c <= 17) ||
-        (c === 11 && r >= 6 && r <= 9) ||
-        (r === 7 && c >= 9 && c <= 13)
+        (c === 11 && r >= 5 && r <= 7) ||
+        (r === 6 && c >= 9 && c <= 13)
       ) {
         row.push(1);
       } else {
@@ -214,25 +210,25 @@ window.addEventListener('DOMContentLoaded', () => {
     map.push(row);
   }
 
+  // Гарантированно свободный центр
   const player = {
-    x: MAP_COLS * TILE * 0.5 - 80,
-    y: MAP_ROWS * TILE * 0.5,
-    radius: 22,
-    speed: 260,
+    x: 10 * TILE + TILE / 2,
+    y: 10 * TILE + TILE / 2,
+    radius: 18,
+    speed: 280,
     facingLeft: false
   };
 
-  // === УНИВЕРСАЛЬНЫЙ ДЖОЙСТИК (POINTER + TOUCH) ===
+  // === ДЖОЙСТИК (единый обработчик без залипаний) ===
   const joystickZone = document.getElementById('joystickZone');
   const joystickBase = document.getElementById('joystickBase');
   const joystickStick = document.getElementById('joystickStick');
 
-  let activePointerId = null;
+  let joyActive = false;
   let joyVector = { x: 0, y: 0 };
   const MAX_JOY_DIST = 44;
-  const invertControls = false;
 
-  function setStickFromCoords(clientX, clientY) {
+  function applyStick(clientX, clientY) {
     if (!joystickBase || !joystickStick) return;
     const rect = joystickBase.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
@@ -247,46 +243,46 @@ window.addEventListener('DOMContentLoaded', () => {
       dy = (dy / dist) * MAX_JOY_DIST;
     }
 
-    joystickStick.style.transform = `translate(${dx}px, ${dy}px)`;
-
-    let vx = dx / MAX_JOY_DIST;
-    let vy = dy / MAX_JOY_DIST;
-    if (invertControls) {
-      vx = -vx;
-      vy = -vy;
-    }
-    joyVector.x = vx;
-    joyVector.y = vy;
+    joystickStick.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    joyVector.x = dx / MAX_JOY_DIST;
+    joyVector.y = dy / MAX_JOY_DIST;
   }
 
-  function clearStick() {
-    activePointerId = null;
+  function resetStick() {
+    joyActive = false;
     joyVector.x = 0;
     joyVector.y = 0;
-    if (joystickStick) joystickStick.style.transform = 'translate(0px, 0px)';
+    if (joystickStick) joystickStick.style.transform = 'translate3d(0px, 0px, 0)';
   }
 
   if (joystickZone) {
-    joystickZone.addEventListener('pointerdown', (e) => {
+    joystickZone.addEventListener('touchstart', (e) => {
       e.preventDefault();
       tryPlayMusic();
-      activePointerId = e.pointerId;
-      try { joystickZone.setPointerCapture(e.pointerId); } catch (_) {}
-      setStickFromCoords(e.clientX, e.clientY);
+      joyActive = true;
+      const t = e.touches[0];
+      if (t) applyStick(t.clientX, t.clientY);
     }, { passive: false });
 
-    joystickZone.addEventListener('pointermove', (e) => {
-      if (activePointerId !== e.pointerId) return;
+    joystickZone.addEventListener('touchmove', (e) => {
+      if (!joyActive) return;
       e.preventDefault();
-      setStickFromCoords(e.clientX, e.clientY);
+      const t = e.touches[0];
+      if (t) applyStick(t.clientX, t.clientY);
     }, { passive: false });
 
-    const releasePointer = (e) => {
-      if (activePointerId === e.pointerId) clearStick();
-    };
-    joystickZone.addEventListener('pointerup', releasePointer);
-    joystickZone.addEventListener('pointercancel', releasePointer);
-    joystickZone.addEventListener('lostpointercapture', clearStick);
+    joystickZone.addEventListener('touchend', resetStick, { passive: false });
+    joystickZone.addEventListener('touchcancel', resetStick, { passive: false });
+
+    joystickZone.addEventListener('mousedown', (e) => {
+      tryPlayMusic();
+      joyActive = true;
+      applyStick(e.clientX, e.clientY);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (joyActive) applyStick(e.clientX, e.clientY);
+    });
+    window.addEventListener('mouseup', resetStick);
   }
 
   // Клавиатура
@@ -294,20 +290,20 @@ window.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('keydown', (e) => { keys[e.code] = true; });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-  function isColliding(x, y, radius) {
-    const left = Math.floor((x - radius) / TILE);
-    const right = Math.floor((x + radius) / TILE);
-    const top = Math.floor((y - radius) / TILE);
-    const bottom = Math.floor((y + radius) / TILE);
+  function isTileBlocked(x, y) {
+    const c = Math.floor(x / TILE);
+    const r = Math.floor(y / TILE);
+    if (r < 0 || r >= MAP_ROWS || c < 0 || c >= MAP_COLS) return true;
+    return map[r][c] === 1;
+  }
 
-    for (let r = top; r <= bottom; r++) {
-      for (let c = left; c <= right; c++) {
-        if (r < 0 || r >= MAP_ROWS || c < 0 || c >= MAP_COLS || map[r][c] === 1) {
-          return true;
-        }
-      }
-    }
-    return false;
+  function canMoveTo(x, y, rad) {
+    return (
+      !isTileBlocked(x - rad, y - rad) &&
+      !isTileBlocked(x + rad, y - rad) &&
+      !isTileBlocked(x - rad, y + rad) &&
+      !isTileBlocked(x + rad, y + rad)
+    );
   }
 
   let lastTime = performance.now();
@@ -331,11 +327,11 @@ window.addEventListener('DOMContentLoaded', () => {
 
     if (Math.abs(moveX) > 0.08) player.facingLeft = moveX < 0;
 
-    const stepX = moveX * player.speed * dt;
-    const stepY = moveY * player.speed * dt;
+    const nextX = player.x + moveX * player.speed * dt;
+    const nextY = player.y + moveY * player.speed * dt;
 
-    if (!isColliding(player.x + stepX, player.y, player.radius)) player.x += stepX;
-    if (!isColliding(player.x, player.y + stepY, player.radius)) player.y += stepY;
+    if (canMoveTo(nextX, player.y, player.radius)) player.x = nextX;
+    if (canMoveTo(player.x, nextY, player.radius)) player.y = nextY;
   }
 
   function draw() {
@@ -360,10 +356,6 @@ window.addEventListener('DOMContentLoaded', () => {
           ctx.fillRect(tx, ty, TILE, TILE);
           ctx.fillStyle = '#246b49';
           ctx.fillRect(tx + 2, ty + 2, TILE - 4, TILE - 12);
-          ctx.fillStyle = '#2ecc71';
-          ctx.globalAlpha = 0.18;
-          ctx.fillRect(tx + 4, ty + 4, TILE - 8, 8);
-          ctx.globalAlpha = 1;
         }
       }
     }
