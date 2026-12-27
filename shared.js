@@ -58,7 +58,7 @@
 
   const api = {
     MAP, W, H, T, R, solid, stopsShot, isBush, inBush, blocked, KINDS, pellets, fly,
-    SPEED: 250,
+    SPEED: 170,
     REVEAL: T * 2.5,
     PLAYERS: 10,
     MAX_TROPHIES: 50,

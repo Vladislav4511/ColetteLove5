@@ -7,17 +7,51 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch {} }
 };
 
-/* ---------- Музыка: один плеер на меню и на карту ---------- */
-const music = new Audio('menu.mp3');
-music.loop = true;
-music.volume = 0.6;
-function playMusic() {
-  if (music.paused) music.play().catch(() => {});
+/* ---------- Звуки: одновременно играет только один ---------- */
+// battle и menu идут по кругу, остальные — один раз
+const sounds = {};
+for (const name of ['menu', 'battle', 'won', 'lost', 'win_trophy', 'lose_trophy']) {
+  const a = new Audio(name + '.mp3');
+  a.loop = name === 'menu' || name === 'battle';
+  a.volume = 0.6;
+  a.preload = 'auto';
+  sounds[name] = a;
 }
-// Браузеры разрешают звук только после касания — пробуем при каждом
-addEventListener('pointerdown', playMusic);
-addEventListener('keydown', playMusic);
-document.addEventListener('visibilitychange', () => document.hidden ? music.pause() : playMusic());
+let track = null; // что сейчас должно звучать (null — тишина)
+function resumeSound() {
+  const a = sounds[track];
+  if (a && a.paused && !a.ended && !document.hidden) a.play().catch(() => {});
+}
+function setSound(name) {
+  if (name !== track) {
+    for (const a of Object.values(sounds)) a.pause();
+    track = name;
+    if (sounds[name]) sounds[name].currentTime = 0;
+  }
+  resumeSound();
+}
+// Браузеры разрешают звук только после касания. iPhone — отдельно для каждого файла
+let unlocked = false;
+function onTouch() {
+  if (!unlocked) {
+    unlocked = true;
+    for (const [name, a] of Object.entries(sounds)) {
+      if (name === track) continue;
+      a.muted = true;
+      a.play().then(() => {
+        if (track !== name) { a.pause(); a.currentTime = 0; }
+        a.muted = false;
+      }).catch(() => { a.muted = false; });
+    }
+  }
+  resumeSound();
+}
+addEventListener('pointerdown', onTouch);
+addEventListener('keydown', onTouch);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (sounds[track]) sounds[track].pause(); }
+  else resumeSound();
+});
 
 /* ---------- Шелли ---------- */
 const sprites = {};
@@ -42,9 +76,12 @@ const spritesReady = Promise.all([loadSprite('shelly', 100), loadSprite('squeak'
 
 /* ---------- Экраны и трофеи ---------- */
 const { MAP, W, H, T, R, inBush, isBush, blocked } = CL5;
-const SCREENS = ['loading', 'nick', 'menu', 'road', 'fighters', 'match', 'game', 'result'];
+const SCREENS = ['loading', 'nick', 'menu', 'road', 'fighters', 'match', 'intro', 'game', 'result'];
 function show(id) {
   SCREENS.forEach(s => $(s).classList.toggle('hidden', s !== id));
+  if (id === 'loading' || id === 'intro') setSound(null);
+  else if (id === 'game') setSound('battle');
+  else if (id !== 'result') setSound('menu'); // звук итогов включает endBattle
 }
 let nickname = store.get('cl5_nick') || '';
 let trophies = Math.max(0, Math.min(CL5.MAX_TROPHIES, parseInt(store.get('cl5_trophies'), 10) || 0));
@@ -81,7 +118,6 @@ $('nickForm').onsubmit = e => {
   }
   nickname = v;
   store.set('cl5_nick', v);
-  playMusic();
   openMenu();
 };
 
@@ -229,6 +265,7 @@ function findMatch() {
     if (ws !== sock) return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.t === 'lobby') lobbyView(m.n, m.left);
+    else if (m.t === 'intro') showIntro(m);
     else if (m.t === 'start') startBattle(m);
     else if (m.t === 'state') applyState(m);
     else if (m.t === 'shot') addShot(m);
@@ -245,7 +282,6 @@ function findMatch() {
 function lobbyView(n, left) {
   $('count').textContent = n + '/' + CL5.PLAYERS;
   $('left').textContent = left > 0 ? 'Осталось ' + left + ' с' : 'Начинаем!';
-  [...$('slots').children].forEach((s, i) => s.classList.toggle('on', i < n));
 }
 function closeSocket() {
   const sock = ws; ws = null;
@@ -256,15 +292,46 @@ function leaveBattle() {
   closeSocket();
   cancelAnimationFrame(frame);
   clearTimeout(overTimer);
+  clearTimeout(introTimer);
   releaseAll();
   openMenu();
 }
-function startBattle(m) {
-  phase = 'play';
+// 2 секунды загрузки, затем 3 секунды показываем всех участников
+let introTimer = 0;
+function showIntro(m) {
+  phase = 'intro';
   myId = m.id;
   names = new Map(m.fighters.map(f => [f.id, f.name]));
   kinds = new Map(m.fighters.map(f => [f.id, f.kind]));
+  $('roster').replaceChildren(...m.fighters.map((f, i) => {
+    const li = document.createElement('li');
+    if (f.id === myId) li.className = 'me';
+    li.style.animationDelay = i * 0.05 + 's';
+    const img = new Image();
+    img.src = f.kind + '.png';
+    img.alt = FIGHTERS[f.kind].name;
+    const b = document.createElement('b');
+    b.textContent = f.name;
+    li.append(img, b);
+    return li;
+  }));
+  $('introLoad').classList.remove('hidden');
+  $('introList').classList.add('hidden');
+  show('intro');
+  clearTimeout(introTimer);
+  introTimer = setTimeout(() => {
+    $('introLoad').classList.add('hidden');
+    $('introList').classList.remove('hidden');
+  }, 2000);
+}
+function showAlive() {
+  $('alive').textContent = 'Осталось: ' + aliveCount;
+}
+function startBattle(m) {
+  clearTimeout(introTimer);
+  phase = 'play';
   aliveCount = names.size;
+  showAlive();
   others.clear(); jars = []; bullets = []; cooldown = 0;
   Object.assign(player, { x: m.x, y: m.y, face: 1, moving: false, hp: CL5.KINDS[kinds.get(myId)].hp, max: CL5.KINDS[kinds.get(myId)].hp, power: 0, dead: false, kind: kinds.get(myId) });
   $('feed').replaceChildren();
@@ -279,6 +346,7 @@ function startBattle(m) {
 function applyState(m) {
   const seen = new Set();
   aliveCount = m.p.length;
+  showAlive();
   for (const [id, x, y, face, moving, hp, max, power] of m.p) {
     if (id === myId) { Object.assign(player, { hp, max, power }); continue; }
     seen.add(id);
@@ -313,6 +381,10 @@ function endBattle(m) {
   const title = { win: 'Победа', good: 'Победный проигрыш', lose: 'Поражение' }[kind];
   $('banner').textContent = title;
   $('banner').className = kind;
+  setSound(m.place <= 5 ? 'won' : 'lost'); // 2–5 место тоже радостный звук
+  // надпись держится ровно столько, сколько звучит мелодия
+  const jingle = sounds[track];
+  const bannerMs = Math.round((jingle.duration || (track === 'won' ? 3.1 : 4.3)) * 1000);
   overTimer = setTimeout(() => {
     cancelAnimationFrame(frame);
     closeSocket();
@@ -322,13 +394,14 @@ function endBattle(m) {
     $('resultPlace').textContent = m.place + ' место';
     $('resultDelta').textContent = (m.delta > 0 ? '+' : '') + m.delta;
     show('result');
-  }, 2000);
+    setSound(m.delta > 0 ? 'win_trophy' : 'lose_trophy');
+  }, bannerMs);
 }
 function sync(dt) {
   const k = Math.min(1, dt * 14);
   for (const p of others.values()) {
     p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
-    if (p.moving) p.walk += dt * 13;
+    if (p.moving) p.walk += dt * 10;
   }
   bullets = bullets.filter(b => CL5.fly(b, dt, q =>
     [[myId, player], ...others].some(([id, f]) => id !== b.owner && !f.dead && Math.hypot(f.x - q.x, f.y - q.y) < q.hit)));
@@ -447,7 +520,7 @@ function update(dt) {
   if (!blocked(player.x + dx * step, player.y)) player.x += dx * step;
   if (!blocked(player.x, player.y + dy * step)) player.y += dy * step;
   if (Math.abs(dx) > 0.15) player.face = Math.sign(dx);
-  player.walk += dt * 13;
+  player.walk += dt * 10;
 }
 
 /* ---------- Рисование ---------- */
@@ -639,6 +712,6 @@ addEventListener('pointerup', goFullscreen, true);
 addEventListener('click', goFullscreen, true);
 addEventListener('orientationchange', () => { keys.clear(); releaseAll(); });
 
-$('play').onclick = () => { playMusic(); findMatch(); };
+$('play').onclick = () => { findMatch(); };
 $('cancel').onclick = leaveBattle;
 $('toMenu').onclick = () => { phase = 'menu'; openMenu(); };

@@ -3,6 +3,7 @@ const G = require('./shared.js');
 const { T, W, H, PLAYERS } = G;
 
 const LOBBY_MS = +process.env.LOBBY_MS || 15000;
+const INTRO_MS = 5000; // 2 с загрузка + 3 с показ участников
 const BOT_NAMES = ['Саша', 'Дима', 'Катя', 'Максим', 'Аня', 'Егор', 'Лиза', 'Артём', 'Соня', 'Миша', 'Кирилл', 'Юля'];
 const rooms = new Set();
 let nextId = 1;
@@ -35,8 +36,10 @@ class Room {
     this.broadcast({ t: 'lobby', n: this.fighters.length, left: Math.max(0, Math.ceil((this.endsAt - Date.now()) / 1000)) });
   }
 
-  start() {
-    this.state = 'play';
+  // все набраны: расставляем и показываем участников
+  intro() {
+    this.state = 'intro';
+    this.endsAt = Date.now() + INTRO_MS;
     const names = shuffle(BOT_NAMES);
     while (this.fighters.length < PLAYERS) this.fighters.push(fighter('Бот ' + names.pop(), null, Math.random() < 0.4 ? 'squeak' : 'shelly'));
     shuffle(G.SPAWNS).forEach(([x, y], i) => {
@@ -45,7 +48,11 @@ class Room {
       f.cool = f.bot ? 2 + Math.random() : 0; // боты не стреляют сразу
     });
     const list = this.fighters.map(f => ({ id: f.id, name: f.name, kind: f.kind }));
-    for (const f of this.humans()) f.client.send({ t: 'start', id: f.id, x: f.x, y: f.y, fighters: list });
+    for (const f of this.humans()) f.client.send({ t: 'intro', id: f.id, fighters: list });
+  }
+  start() {
+    this.state = 'play';
+    for (const f of this.humans()) f.client.send({ t: 'start', x: f.x, y: f.y });
   }
 
   shoot(f, a) {
@@ -81,6 +88,9 @@ class Room {
       this.fighters = this.fighters.filter(o => o !== f);
       if (!this.fighters.length) rooms.delete(this);
       else this.lobbyInfo();
+    } else if (this.state === 'intro') { // вышел до начала боя — его заменяет бот
+      f.client = null; f.bot = true;
+      if (!this.humans().length) rooms.delete(this);
     } else if (f.alive) {
       f.client = null; f.bot = true;
       this.kill(f, null);
@@ -153,7 +163,7 @@ class Room {
     const next = f.path[0];
     f.moving = !!next;
     if (!next) return;
-    const dx = next.x - f.x, dy = next.y - f.y, d = Math.hypot(dx, dy), step = 200 * dt;
+    const dx = next.x - f.x, dy = next.y - f.y, d = Math.hypot(dx, dy), step = 135 * dt;
     if (d <= step) { f.x = next.x; f.y = next.y; f.path.shift(); return; }
     const x = f.x + dx / d * step, y = f.y + dy / d * step;
     if (!G.blocked(x, f.y)) f.x = x;
@@ -189,7 +199,7 @@ function message(client, m) {
     client.fighter = fighter(String(m.name || '').trim().slice(0, 14) || 'Боец', client, m.kind === 'squeak' ? 'squeak' : 'shelly');
     room.fighters.push(client.fighter);
     room.lobbyInfo();
-    if (room.fighters.length >= PLAYERS) room.start();
+    if (room.fighters.length >= PLAYERS) room.intro();
     return;
   }
   const room = client.room, f = client.fighter;
@@ -216,8 +226,8 @@ function step() {
   if (info) lobbyClock = 0;
   for (const room of rooms) {
     if (room.state === 'play') room.tick(dt);
-    else if (now >= room.endsAt) room.start();
-    else if (info) room.lobbyInfo();
+    else if (now >= room.endsAt) room.state === 'lobby' ? room.intro() : room.start();
+    else if (info && room.state === 'lobby') room.lobbyInfo();
   }
 }
 

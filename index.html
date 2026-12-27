@@ -76,9 +76,21 @@
 <section id="match" class="screen hidden">
   <h2>ПОДБОР ПРОТИВНИКОВ</h2>
   <p id="count">1/10</p>
-  <div id="slots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <p id="left"></p>
   <button id="cancel" class="white">Отмена</button>
+</section>
+
+<section id="intro" class="screen hidden">
+  <div id="introLoad">
+    <svg class="wordmark" viewBox="0 0 700 150" role="img" aria-label="ColetteLove5">
+      <text x="350" y="108" textLength="640" lengthAdjust="spacingAndGlyphs">ColetteLove5</text>
+    </svg>
+    <div class="bar"><i></i></div>
+  </div>
+  <div id="introList" class="hidden">
+    <h2>СТОЛКНОВЕНИЕ</h2>
+    <ul id="roster"></ul>
+  </div>
 </section>
 
 <section id="result" class="screen hidden">
@@ -96,6 +108,7 @@
 <section id="game" class="hidden">
   <canvas id="canvas"></canvas>
   <ul id="feed"></ul>
+  <div id="alive"></div>
   <div id="banner" class="hidden"></div>
   <div id="stick" class="hidden"><i></i></div>
   <div id="aim" aria-label="Атака"><i></i></div>

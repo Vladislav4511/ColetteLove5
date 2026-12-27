@@ -11,7 +11,12 @@ const FILES = {
   'shared.js': 'text/javascript; charset=utf-8',
   'shelly.png': 'image/png',
   'squeak.png': 'image/png',
-  'menu.mp3': 'audio/mpeg'
+  'menu.mp3': 'audio/mpeg',
+  'battle.mp3': 'audio/mpeg',
+  'won.mp3': 'audio/mpeg',
+  'lost.mp3': 'audio/mpeg',
+  'win_trophy.mp3': 'audio/mpeg',
+  'lose_trophy.mp3': 'audio/mpeg'
 };
 
 const server = http.createServer((req, res) => {
