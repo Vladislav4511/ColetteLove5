@@ -76,7 +76,7 @@ const spritesReady = Promise.all([loadSprite('shelly', 100), loadSprite('squeak'
 
 /* ---------- Экраны и трофеи ---------- */
 const { MAP, W, H, T, R, inBush, isBush, blocked } = CL5;
-const SCREENS = ['loading', 'nick', 'menu', 'road', 'fighters', 'match', 'intro', 'game', 'result'];
+const SCREENS = ['loading', 'nick', 'menu', 'road', 'unlock', 'fighters', 'match', 'intro', 'game', 'result'];
 function show(id) {
   SCREENS.forEach(s => $(s).classList.toggle('hidden', s !== id));
   if (id === 'loading' || id === 'intro') setSound(null);
@@ -176,13 +176,23 @@ function openRoad() {
       coins += r.coins || 0;
       store.set('cl5_claimed', JSON.stringify(claimed));
       store.set('cl5_coins', coins);
-      toast(r.coins ? '+' + r.coins + ' монет' : 'Сквик открыт!');
+      if (r.fighter) return showUnlock(r.fighter);
+      toast('+' + r.coins + ' монет');
       openRoad();
     };
     return btn;
   }));
   show('road');
 }
+function showUnlock(id) {
+  const f = FIGHTERS[id], all = Object.values(FIGHTERS);
+  picture($('unlockPic'), f);
+  $('unlockName').textContent = f.name;
+  $('unlockText').textContent = f.text;
+  $('unlockCount').textContent = 'Бойцы: ' + all.filter(x => !x.locked).length + '/' + all.length;
+  show('unlock');
+}
+$('unlockOk').onclick = openRoad;
 $('openRoad').onclick = openRoad;
 $('roadBack').onclick = openMenu;
 let opened = null;
@@ -357,8 +367,12 @@ function applyState(m) {
   for (const id of others.keys()) if (!seen.has(id)) others.delete(id);
   jars = m.j;
 }
+function spawnBullets(owner, x, y, a, kind) {
+  for (const p of CL5.pellets(x, y, a, kind)) bullets.push(Object.assign(p, { owner }));
+}
 function addShot(m) {
-  for (const p of CL5.pellets(m.x, m.y, m.a, kinds.get(m.id))) bullets.push(Object.assign(p, { owner: m.id }));
+  if (m.id === myId) return; // свой выстрел уже нарисован
+  spawnBullets(m.id, m.x, m.y, m.a, kinds.get(m.id));
   const p = others.get(m.id);
   if (p && Math.abs(Math.cos(m.a)) > 0.15) p.face = Math.sign(Math.cos(m.a));
 }
@@ -416,10 +430,11 @@ function sync(dt) {
 const keys = new Set();
 const move = { el: 'stick', id: null, ox: 0, oy: 0, x: 0, y: 0 };
 const aim = { el: 'aim', id: null, ox: 0, oy: 0, x: 0, y: 0 };
+const AIM = 0.45; // меньший сдвиг считается простым касанием
 
 // ближайший видимый враг в пределах выстрела
 function target() {
-  let best = null, bd = CL5.KINDS[player.kind].range + 30;
+  let best = null, bd = T * 10; // всё, что примерно на экране
   for (const p of others.values()) {
     const d = Math.hypot(p.x - player.x, p.y - player.y);
     if (d < bd && !unseen(p)) { best = p; bd = d; }
@@ -435,6 +450,7 @@ function shoot(angle) {
   cooldown = CL5.KINDS[player.kind].cooldown;
   if (Math.abs(Math.cos(angle)) > 0.15) player.face = Math.sign(Math.cos(angle));
   send({ t: 'move', x: Math.round(player.x), y: Math.round(player.y), face: player.face, moving: player.moving });
+  spawnBullets(myId, player.x, player.y, angle, player.kind);
   send({ t: 'shoot', a: angle });
 }
 // где точка экрана находится на карте
@@ -480,15 +496,12 @@ canvas.addEventListener('pointerdown', e => {
     el.classList.remove('hidden');
   } else {
     el.classList.add('active');
-    // если палец на самом джойстике, целимся от его центра
-    const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    if (Math.hypot(e.clientX - cx, e.clientY - cy) < r.width / 2) { s.ox = cx; s.oy = cy; drag(s, e); }
   }
 });
 canvas.addEventListener('pointermove', e => {
   for (const s of [move, aim]) if (e.pointerId === s.id) {
     drag(s, e);
-    if (Math.hypot(s.x, s.y) > 0.45) s.dragged = true;
+    if (Math.hypot(s.x, s.y) > AIM) s.dragged = true;
   }
 });
 canvas.addEventListener('pointerup', e => {
@@ -496,7 +509,7 @@ canvas.addEventListener('pointerup', e => {
   if (e.pointerId === aim.id) {
     // потянул и отпустил — выстрел в ту сторону; вернул в центр — отмена;
     // просто коснулся — по ближайшему врагу
-    if (Math.hypot(aim.x, aim.y) > 0.3) shoot(Math.atan2(aim.y, aim.x));
+    if (Math.hypot(aim.x, aim.y) > AIM) shoot(Math.atan2(aim.y, aim.x));
     else if (!aim.dragged) shoot();
     release(aim);
   }
@@ -646,6 +659,22 @@ function drawJar(x, y, time) {
   box(x - 9, y - 21 + b, 18, 5, 2, '#ffd23f');
   box(x - 7, y - 10 + b, 4, 16, 2, '#ffffffaa');
 }
+// Конус прицела: каждый луч идёт, пока не упрётся в стену или ящик
+function drawAim(a) {
+  const range = CL5.KINDS[player.kind].range;
+  const wide = player.kind === 'squeak' ? 0.08 : 0.28;
+  ctx.beginPath();
+  ctx.moveTo(player.x, player.y);
+  for (let i = 0; i <= 24; i++) {
+    const dx = Math.cos(a - wide + wide * i / 12), dy = Math.sin(a - wide + wide * i / 12);
+    let d = 0;
+    while (d < range && !CL5.stopsShot(Math.floor((player.x + dx * (d + 4)) / T), Math.floor((player.y + dy * (d + 4)) / T))) d += 4;
+    ctx.lineTo(player.x + dx * d, player.y + dy * d);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#ffffff4d'; ctx.fill();
+  ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = 2; ctx.stroke();
+}
 function draw(time) {
   const { x: cx, y: cy, w: sw, h: sh } = camera();
   ctx.fillStyle = '#082719'; ctx.fillRect(0, 0, vw, vh);
@@ -659,15 +688,6 @@ function draw(time) {
       ctx.fillStyle = (x + y) % 2 ? '#276f46' : '#2b784c';
       ctx.fillRect(x * T, y * T, T + 1, T + 1);
     }
-  // куда полетит выстрел
-  if (Math.hypot(aim.x, aim.y) > 0.3 && !player.dead) {
-    const a = Math.atan2(aim.y, aim.x);
-    ctx.fillStyle = '#ffffff33';
-    ctx.beginPath(); ctx.moveTo(player.x, player.y);
-    const wide = player.kind === 'squeak' ? 0.08 : 0.28;
-    ctx.arc(player.x, player.y, CL5.KINDS[player.kind].range, a - wide, a + wide);
-    ctx.fill();
-  }
   const everyone = [...others.values()];
   if (!player.dead) everyone.push(player);
   everyone.sort((a, b) => a.y - b.y);
@@ -680,6 +700,7 @@ function draw(time) {
       if (Math.floor(p.y / T) === y && !inBush(p)) drawPlayer(p, p === player);
   }
   for (const p of everyone) if (inBush(p)) drawPlayer(p, p === player);
+  if (Math.hypot(aim.x, aim.y) > AIM && !player.dead) drawAim(Math.atan2(aim.y, aim.x));
   for (const b of bullets) {
     if (b.kind === 'shelly') { dot(b.x, b.y - 18, 7, '#7a3b00'); dot(b.x, b.y - 18, 5, '#ffd23f'); }
     else drawSlime(b, time);

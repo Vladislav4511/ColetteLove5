@@ -56,7 +56,7 @@ class Room {
   }
 
   shoot(f, a) {
-    if (!f.alive || f.cool > 0.08 || !Number.isFinite(a)) return;
+    if (!f.alive || f.cool > 0.3 || !Number.isFinite(a)) return;
     f.cool = G.KINDS[f.kind].cooldown + (f.bot ? 0.5 + Math.random() * 0.9 : 0);
     if (Math.abs(Math.cos(a)) > 0.15) f.face = Math.sign(Math.cos(a));
     const shot = { owner: f, hit: new Set() }; // один выстрел бьёт каждого не больше раза
