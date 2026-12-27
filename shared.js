@@ -38,13 +38,15 @@
 
   // Бойцы: здоровье, урон, перезарядка и вид выстрела
   const KINDS = {
-    shelly: { hp: 15, damage: 2, cooldown: 0.8, speed: 700, range: T * 5, hit: 26, spread: [-0.26, -0.13, 0, 0.13, 0.26] },
-    squeak: { hp: 20, damage: 3, cooldown: 1.2, speed: 900, range: T * 5, hit: 32, spread: [0] } // сгусток слизи
+    shelly: { hp: 15, damage: 2, cooldown: 0.8, speed: 700, range: T * 5, hit: 30, spread: [-0.26, -0.13, 0, 0.13, 0.26] },
+    squeak: { hp: 20, damage: 3, cooldown: 1.2, speed: 900, range: T * 5, hit: 36, spread: [0] } // сгусток слизи
   };
   const pellets = (x, y, a, kind) => {
     const k = KINDS[kind];
     return k.spread.map(s => ({ x, y, vx: Math.cos(a + s), vy: Math.sin(a + s), left: k.range, speed: k.speed, hit: k.hit, kind }));
   };
+  // задела ли пуля бойца: тело выше, чем шире, поэтому зона вытянута вверх
+  const hits = (p, x, y) => Math.hypot(p.x - x, (p.y - (y - 8)) * 0.7) < p.hit;
   // двигает пулю; false — пуля кончилась. onStep может вернуть true (попала в бойца)
   function fly(p, dt, onStep) {
     let dist = Math.min(p.speed * dt, p.left);
@@ -57,8 +59,9 @@
   }
 
   const api = {
-    MAP, W, H, T, R, solid, stopsShot, isBush, inBush, blocked, KINDS, pellets, fly,
+    MAP, W, H, T, R, solid, stopsShot, isBush, inBush, blocked, KINDS, pellets, fly, hits,
     SPEED: 170,
+    CALM: 3, HEAL: 0.8, // после 3 с без боя: +1 HP каждые 0,8 с
     REVEAL: T * 2.5,
     PLAYERS: 10,
     MAX_TROPHIES: 50,

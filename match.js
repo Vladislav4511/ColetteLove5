@@ -16,7 +16,7 @@ const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).
 function fighter(name, client, kind = 'shelly') {
   const hp = G.KINDS[kind].hp;
   return { id: nextId++, name, client, kind, bot: !client, x: 0, y: 0, face: 1, moving: false,
-    hp, max: hp, power: 0, alive: true, cool: 0, budget: 100, think: 0, path: [], goal: null };
+    hp, max: hp, power: 0, alive: true, cool: 0, calm: 0, heal: 0, budget: 100, think: 0, path: [], goal: null };
 }
 
 class Room {
@@ -27,6 +27,7 @@ class Room {
     this.jars = [];
     this.endsAt = Date.now() + LOBBY_MS;
     this.time = 0;
+    this.history = []; // где кто стоял за последнюю секунду
     rooms.add(this);
   }
   humans() { return this.fighters.filter(f => f.client); }
@@ -55,11 +56,22 @@ class Room {
     for (const f of this.humans()) f.client.send({ t: 'start', x: f.x, y: f.y });
   }
 
-  shoot(f, a) {
-    if (!f.alive || f.cool > 0.3 || !Number.isFinite(a)) return;
-    f.cool = G.KINDS[f.kind].cooldown + (f.bot ? 0.5 + Math.random() * 0.9 : 0);
+  // позиция бойца в прошлом: такой её видел стрелявший
+  posAt(f, time) {
+    for (let i = this.history.length - 1; i >= 0; i--)
+      if (this.history[i].time <= time) return this.history[i].pos.get(f.id) || f;
+    return f;
+  }
+
+  shoot(f, a, seen) {
+    if (!f.alive || f.cool > (f.bot ? 0 : 0.6) || !Number.isFinite(a)) return;
+    f.calm = f.heal = 0; // атаковал — лечение сбивается
+    // игроку складываем перезарядку: из-за рывков сети выстрелы не должны пропадать
+    f.cool = f.bot ? G.KINDS[f.kind].cooldown + 0.5 + Math.random() * 0.9 : f.cool + G.KINDS[f.kind].cooldown;
     if (Math.abs(Math.cos(a)) > 0.15) f.face = Math.sign(Math.cos(a));
-    const shot = { owner: f, hit: new Set() }; // один выстрел бьёт каждого не больше раза
+    // задержка сети: проверяем попадание там, где враг был на экране стрелка
+    const lag = !f.bot && Number.isFinite(seen) ? Math.max(0, Math.min(0.5, this.time - seen + 0.07)) : 0;
+    const shot = { owner: f, lag, hit: new Set() }; // один выстрел бьёт каждого не больше раза
     for (const p of G.pellets(f.x, f.y, a, f.kind)) this.bullets.push(Object.assign(p, { shot }));
     this.broadcast({ t: 'shot', id: f.id, x: Math.round(f.x), y: Math.round(f.y), a });
   }
@@ -69,6 +81,7 @@ class Room {
     victim.alive = false;
     const place = this.alive().length + 1;
     this.jars.push({ id: nextId++, x: victim.x, y: victim.y });
+    this.broadcast({ t: 'die', id: victim.id, by: killer ? killer.id : null, x: Math.round(victim.x), y: Math.round(victim.y) });
     this.broadcast({ t: 'feed', killer: killer ? killer.name : null, victim: victim.name });
     if (victim.client && victim.client.fighter === victim) this.finishFor(victim, place);
   }
@@ -100,17 +113,31 @@ class Room {
 
   tick(dt) {
     this.time += dt;
+    this.history.push({ time: this.time, pos: new Map(this.alive().map(f => [f.id, { x: f.x, y: f.y }])) });
+    while (this.history[0].time < this.time - 1) this.history.shift();
     for (const f of this.alive()) {
       f.cool = Math.max(0, f.cool - dt);
       f.budget = Math.min(260, f.budget + G.SPEED * 1.25 * dt);
       if (f.bot) this.think(f, dt);
+      f.calm += dt;
+      if (f.calm >= G.CALM && f.hp < f.max) {
+        f.heal += dt;
+        if (f.heal >= G.HEAL - 1e-6) { f.heal -= G.HEAL; f.hp++; }
+      } else f.heal = 0;
     }
     this.bullets = this.bullets.filter(b => G.fly(b, dt, p => {
-      const v = this.fighters.find(f => f.alive && f !== b.shot.owner && Math.hypot(f.x - p.x, f.y - p.y) < p.hit);
+      const v = this.fighters.find(f => {
+        if (!f.alive || f === b.shot.owner) return false;
+        const at = b.shot.lag ? this.posAt(f, this.time - b.shot.lag) : f;
+        return G.hits(p, at.x, at.y);
+      });
       if (!v) return false;
       if (!b.shot.hit.has(v)) {
         b.shot.hit.add(v);
-        v.hp -= G.KINDS[b.shot.owner.kind].damage + b.shot.owner.power;
+        const d = G.KINDS[b.shot.owner.kind].damage + b.shot.owner.power;
+        v.hp -= d;
+        v.calm = v.heal = 0; // получил урон — тоже
+        this.broadcast({ t: 'hit', id: v.id, d });
         if (v.hp <= 0) this.kill(v, b.shot.owner);
       }
       return true;
@@ -121,7 +148,7 @@ class Room {
     }
     this.checkEnd();
     const p = this.alive().map(f => [f.id, Math.round(f.x), Math.round(f.y), f.face, f.moving ? 1 : 0, f.hp, f.max, f.power]);
-    this.broadcast({ t: 'state', p, j: this.jars.map(j => [j.id, Math.round(j.x), Math.round(j.y)]) });
+    this.broadcast({ t: 'state', s: Math.round(this.time * 1000) / 1000, p, j: this.jars.map(j => [j.id, Math.round(j.x), Math.round(j.y)]) });
   }
 
   /* ---------- Боты ---------- */
@@ -204,7 +231,7 @@ function message(client, m) {
   }
   const room = client.room, f = client.fighter;
   if (!room || !f || room.state !== 'play') return;
-  if (m.t === 'shoot') room.shoot(f, m.a);
+  if (m.t === 'shoot') room.shoot(f, m.a, m.s);
   if (m.t === 'move' && f.alive && Number.isFinite(m.x) && Number.isFinite(m.y)) {
     const d = Math.hypot(m.x - f.x, m.y - f.y);
     if (d > f.budget || G.blocked(m.x, m.y)) return client.send({ t: 'pos', x: f.x, y: f.y });

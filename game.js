@@ -280,6 +280,8 @@ function findMatch() {
     else if (m.t === 'state') applyState(m);
     else if (m.t === 'shot') addShot(m);
     else if (m.t === 'pos') { player.x = m.x; player.y = m.y; }
+    else if (m.t === 'hit') onHit(m);
+    else if (m.t === 'die') onDie(m);
     else if (m.t === 'feed') addFeed(m.killer, m.victim);
     else if (m.t === 'end') endBattle(m);
   };
@@ -342,7 +344,7 @@ function startBattle(m) {
   phase = 'play';
   aliveCount = names.size;
   showAlive();
-  others.clear(); jars = []; bullets = []; cooldown = 0;
+  others.clear(); jars = []; bullets = []; fx = []; cooldown = 0;
   Object.assign(player, { x: m.x, y: m.y, face: 1, moving: false, hp: CL5.KINDS[kinds.get(myId)].hp, max: CL5.KINDS[kinds.get(myId)].hp, power: 0, dead: false, kind: kinds.get(myId) });
   $('feed').replaceChildren();
   $('banner').classList.add('hidden');
@@ -353,7 +355,59 @@ function startBattle(m) {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(loop);
 }
+// эффекты: отлёт добитого и цифры урона
+let fx = [], seenAt = 0; // seenAt — какой момент боя сейчас на экране
+const clock = () => performance.now() / 1000;
+function onHit(m) {
+  const f = m.id === myId ? player : others.get(m.id);
+  if (!f) return;
+  f.hitAt = clock();
+  fx.push({ type: 'dmg', x: f.x, y: f.y, text: '-' + m.d, t0: clock(), target: f });
+}
+const KNOCK = 0.25; // за это время добитый отлетает и пропадает
+function onDie(m) {
+  const mine = m.id === myId;
+  const f = mine ? player : others.get(m.id);
+  if (f && (mine || m.by === myId || !unseen(f))) {
+    // откидываем в сторону от того, кто добил
+    const k = m.by === myId ? player : others.get(m.by);
+    const a = k ? Math.atan2(f.y - k.y, f.x - k.x) : (f.face < 0 ? 0 : Math.PI);
+    fx.unshift({ type: 'die', x: f.x, y: f.y, dx: Math.cos(a), dy: Math.sin(a), kind: f.kind, face: f.face, t0: clock() });
+  }
+  if (mine) player.dead = true;
+  else others.delete(m.id);
+  aliveCount = others.size + (player.dead ? 0 : 1);
+  showAlive();
+}
+function drawEffects() {
+  const now = clock();
+  fx = fx.filter(e => now - e.t0 < (e.type === 'die' ? KNOCK : 0.8));
+  for (const e of fx) {
+    const age = now - e.t0;
+    if (e.type === 'dmg') {
+      if (e.target !== player && unseen(e.target)) continue;
+      ctx.globalAlpha = Math.min(1, (0.8 - age) * 4);
+      ctx.font = '900 30px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.lineWidth = 6; ctx.strokeStyle = '#04150d';
+      ctx.strokeText(e.text, e.x + 30, e.y - 50 - age * 60);
+      ctx.fillStyle = e.target === player ? '#ff3b4a' : '#fff'; ctx.fillText(e.text, e.x + 30, e.y - 50 - age * 60);
+    } else {
+      const k = age / KNOCK, way = (1 - (1 - k) * (1 - k)) * 70;
+      const { img, size } = sprites[e.kind];
+      const scale = size / Math.max(img.width, img.height);
+      ctx.globalAlpha = Math.min(1, (1 - k) * 2.5);
+      ctx.save();
+      ctx.translate(e.x + e.dx * way, e.y - 25 + e.dy * way);
+      ctx.rotate((e.dx < 0 ? -1 : 1) * k * 0.6);
+      if (e.face < 0) ctx.scale(-1, 1);
+      ctx.drawImage(img, -img.width * scale / 2, -img.height * scale / 2, img.width * scale, img.height * scale);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
 function applyState(m) {
+  seenAt = m.s;
   const seen = new Set();
   aliveCount = m.p.length;
   showAlive();
@@ -388,11 +442,15 @@ function addFeed(killer, victim) {
 function endBattle(m) {
   phase = 'over';
   if (!m.win) player.dead = true;
+  else others.clear(); // победа — на карте никого не остаётся
+  bullets = [];
   addTrophies(m.delta); // сразу сохраняем, даже если игру закроют
   releaseAll();
   // 1 место — победа, 2–5 — победный проигрыш, 6–10 — поражение
   const kind = m.place === 1 ? 'win' : m.place <= 5 ? 'good' : 'lose';
   const title = { win: 'Победа', good: 'Победный проигрыш', lose: 'Поражение' }[kind];
+  $('banner').classList.add('hidden');
+  overTimer = setTimeout(() => {
   $('banner').textContent = title;
   $('banner').className = kind;
   setSound(m.place <= 5 ? 'won' : 'lost'); // 2–5 место тоже радостный звук
@@ -410,6 +468,7 @@ function endBattle(m) {
     show('result');
     setSound(m.delta > 0 ? 'win_trophy' : 'lose_trophy');
   }, bannerMs);
+  }, KNOCK * 1000 + 100); // пропал — и через 0,1 с итог
 }
 function sync(dt) {
   const k = Math.min(1, dt * 14);
@@ -418,7 +477,11 @@ function sync(dt) {
     if (p.moving) p.walk += dt * 10;
   }
   bullets = bullets.filter(b => CL5.fly(b, dt, q =>
-    [[myId, player], ...others].some(([id, f]) => id !== b.owner && !f.dead && Math.hypot(f.x - q.x, f.y - q.y) < q.hit)));
+    [[myId, player], ...others].some(([id, f]) => {
+      if (id === b.owner || f.dead || !CL5.hits(q, f.x, f.y)) return false;
+      f.hitAt = clock();
+      return true;
+    })));
   sendTimer += dt;
   if (sendTimer >= 0.05 && phase === 'play') {
     sendTimer = 0;
@@ -451,7 +514,7 @@ function shoot(angle) {
   if (Math.abs(Math.cos(angle)) > 0.15) player.face = Math.sign(Math.cos(angle));
   send({ t: 'move', x: Math.round(player.x), y: Math.round(player.y), face: player.face, moving: player.moving });
   spawnBullets(myId, player.x, player.y, angle, player.kind);
-  send({ t: 'shoot', a: angle });
+  send({ t: 'shoot', a: angle, s: seenAt });
 }
 // где точка экрана находится на карте
 function camera() {
@@ -612,6 +675,7 @@ function drawPlayer(p, mine) {
   ctx.translate(x, y + 19 - bob);
   ctx.scale(p.face, 1);
   if (p.moving) ctx.rotate(Math.sin(p.walk) * 0.06);
+  if (p.hitAt && clock() - p.hitAt < 0.18) ctx.globalAlpha = 0.35;
   ctx.drawImage(img, -w / 2, -h, w, h);
   ctx.restore();
   ctx.globalAlpha = 1;
@@ -707,6 +771,7 @@ function draw(time) {
   }
   for (const p of others.values()) drawInfo(p, p.name, false);
   if (!player.dead) drawInfo(player, nickname, true);
+  drawEffects();
   ctx.restore();
 }
 
