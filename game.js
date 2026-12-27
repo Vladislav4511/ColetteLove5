@@ -53,6 +53,16 @@ document.addEventListener('visibilitychange', () => {
   else resumeSound();
 });
 
+// щелчок кнопок играет поверх музыки; кнопка «Играть» — без него
+const click = new Audio('button.mp3');
+click.preload = 'auto';
+addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn || btn.id === 'play') return;
+  click.currentTime = 0;
+  click.play().catch(() => {});
+}, true);
+
 /* ---------- Шелли ---------- */
 const sprites = {};
 function loadSprite(kind, size) {
@@ -72,7 +82,7 @@ function loadSprite(kind, size) {
     img.src = kind + '.png';
   });
 }
-const spritesReady = Promise.all([loadSprite('shelly', 100), loadSprite('squeak', 92)]);
+const spritesReady = Promise.all([loadSprite('shelly', 100), loadSprite('squeak', 92), loadSprite('colette', 100)]);
 
 /* ---------- Экраны и трофеи ---------- */
 const { MAP, W, H, T, R, inBush, isBush, blocked } = CL5;
@@ -91,7 +101,7 @@ function addTrophies(n) {
 }
 function openMenu() {
   $('nickText').textContent = nickname;
-  const goal = Math.min(CL5.MAX_TROPHIES, Math.floor(trophies / 10) * 10 + 10);
+  const goal = (CL5.ROAD.find(r => r.at > trophies) || { at: CL5.MAX_TROPHIES }).at;
   $('trophyText').textContent = trophies + '/' + goal;
   showCoins();
   picture($('heroSlot'), FIGHTERS[selected]);
@@ -137,14 +147,22 @@ const started = performance.now();
 /* ---------- Бойцы ---------- */
 const FIGHTERS = {
   shelly: {
-    name: 'ШЕЛЛИ', image: 'shelly.png', locked: false,
+    name: 'ШЕЛЛИ', image: 'shelly.png', icon: 'icon_shelly.png', rarity: 'Обычная', tier: 'common', locked: false,
     text: 'Шелли — идеальный рейнджер. Она ответственная, выносливая и непревзойдённо обращается с ружьём, и ей непонятно, как Кольт перетянул всё внимание на себя...'
   },
   squeak: {
-    name: 'СКВИК', image: 'squeak.png', get locked() { return !claimed.includes(30); },
+    name: 'СКВИК', image: 'squeak.png', icon: 'icon_squeak.png', rarity: 'Обычная', tier: 'common', get locked() { return !claimed.includes(30); },
     text: 'Сквик — инопланетное существо, созданное из слюней. Он обожает веселиться и играть!'
+  },
+  colette: {
+    name: 'КОЛЕТТ', image: 'colette.png', icon: 'icon_colette.png', rarity: 'Сверхъестественная', tier: 'super', locked: true,
+    text: 'Колетт — большая фанатка с острой улыбкой. Атакует сердечками: чем дальше цель, тем сильнее удар.'
   }
 };
+function showRarity(el, f) {
+  el.textContent = f.rarity + ' редкость';
+  el.className = 'rarity ' + f.tier;
+}
 // Награды и монеты хранятся на телефоне
 let coins = parseInt(store.get('cl5_coins'), 10) || 0;
 let claimed = [];
@@ -157,8 +175,12 @@ function showCoins() {
 function openRoad() {
   showCoins();
   $('roadCount').textContent = 'Трофеи: ' + trophies;
-  // подарки стоят в серединах пяти равных частей: 10%, 30%, ... 90%
-  $('roadFill').style.width = Math.min(100, Math.max(0, trophies - 5) / 45 * 100) + '%';
+  // жёлтая полоса доходит до твоих трофеев: подарки стоят через равные промежутки
+  const n = CL5.ROAD.findIndex(r => r.at > trophies);
+  let steps = CL5.ROAD.length - 0.5;
+  if (n === 0) steps = 0.5 * trophies / CL5.ROAD[0].at;
+  else if (n > 0) steps = n - 0.5 + (trophies - CL5.ROAD[n - 1].at) / (CL5.ROAD[n].at - CL5.ROAD[n - 1].at);
+  $('roadFill').style.width = steps / CL5.ROAD.length * 100 + '%';
   $('gifts').replaceChildren(...CL5.ROAD.map(r => {
     const got = claimed.includes(r.at), ready = !got && trophies >= r.at;
     const btn = document.createElement('button');
@@ -183,11 +205,16 @@ function openRoad() {
     return btn;
   }));
   show('road');
+  // прокручиваем к первому подарку, который ещё не забран
+  const next = $('gifts').querySelector('.gift:not(.claimed)') || $('gifts').lastChild;
+  const track = document.querySelector('.track');
+  track.scrollLeft = next.offsetLeft - (track.clientWidth - next.offsetWidth) / 2;
 }
 function showUnlock(id) {
   const f = FIGHTERS[id], all = Object.values(FIGHTERS);
   picture($('unlockPic'), f);
   $('unlockName').textContent = f.name;
+  showRarity($('unlockRarity'), f);
   $('unlockText').textContent = f.text;
   $('unlockCount').textContent = 'Бойцы: ' + all.filter(x => !x.locked).length + '/' + all.length;
   show('unlock');
@@ -197,7 +224,7 @@ $('openRoad').onclick = openRoad;
 $('roadBack').onclick = openMenu;
 let opened = null;
 
-function picture(box, f) {
+function picture(box, f, small) {
   const img = new Image();
   img.alt = f.name;
   img.onerror = () => { // картинки нет — знак вопроса
@@ -206,22 +233,24 @@ function picture(box, f) {
     q.textContent = '?';
     box.replaceChildren(q);
   };
-  img.src = f.image;
+  img.src = small ? f.icon : f.image;
   box.replaceChildren(img);
 }
 function refreshCards() {
   for (const card of document.querySelectorAll('.card')) {
     const id = card.dataset.id;
     card.classList.toggle('locked', FIGHTERS[id].locked);
-    card.querySelector('small').textContent = FIGHTERS[id].locked ? '🔒 30 ТРОФЕЕВ' : id === selected ? '✔ ВЫБРАН' : '';
+    showRarity(card.querySelector('em'), FIGHTERS[id]);
+    card.querySelector('small').textContent = FIGHTERS[id].locked ? (id === 'squeak' ? '🔒 30 ТРОФЕЕВ' : '🔒 ЗАБЛОКИРОВАН') : id === selected ? '✔ ВЫБРАН' : '';
   }
 }
 for (const card of document.querySelectorAll('.card')) {
   const id = card.dataset.id, f = FIGHTERS[id];
-  picture(card.querySelector('.pic'), f);
+  picture(card.querySelector('.pic'), f, true); // в списке — иконка, в окне — сам боец
   card.onclick = () => {
     opened = id;
     $('mName').textContent = f.name;
+    showRarity($('mRarity'), f);
     $('mText').textContent = f.text;
     $('mPic').classList.toggle('locked', f.locked);
     picture($('mPic'), f);
@@ -320,7 +349,8 @@ function showIntro(m) {
     if (f.id === myId) li.className = 'me';
     li.style.animationDelay = i * 0.05 + 's';
     const img = new Image();
-    img.src = f.kind + '.png';
+    img.src = FIGHTERS[f.kind].icon;
+    img.className = 'ico ' + f.kind;
     img.alt = FIGHTERS[f.kind].name;
     const b = document.createElement('b');
     b.textContent = f.name;
@@ -726,7 +756,7 @@ function drawJar(x, y, time) {
 // Конус прицела: каждый луч идёт, пока не упрётся в стену или ящик
 function drawAim(a) {
   const range = CL5.KINDS[player.kind].range;
-  const wide = player.kind === 'squeak' ? 0.08 : 0.28;
+  const wide = player.kind === 'shelly' ? 0.28 : 0.08;
   ctx.beginPath();
   ctx.moveTo(player.x, player.y);
   for (let i = 0; i <= 24; i++) {
@@ -738,6 +768,14 @@ function drawAim(a) {
   ctx.closePath();
   ctx.fillStyle = '#ffffff4d'; ctx.fill();
   ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = 2; ctx.stroke();
+}
+function drawHeart(x, y) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + 12);
+  ctx.bezierCurveTo(x - 22, y - 3, x - 11, y - 20, x, y - 7);
+  ctx.bezierCurveTo(x + 11, y - 20, x + 22, y - 3, x, y + 12);
+  ctx.fillStyle = '#ff4f9a'; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
 }
 function draw(time) {
   const { x: cx, y: cy, w: sw, h: sh } = camera();
@@ -767,6 +805,7 @@ function draw(time) {
   if (Math.hypot(aim.x, aim.y) > AIM && !player.dead) drawAim(Math.atan2(aim.y, aim.x));
   for (const b of bullets) {
     if (b.kind === 'shelly') { dot(b.x, b.y - 18, 7, '#7a3b00'); dot(b.x, b.y - 18, 5, '#ffd23f'); }
+    else if (b.kind === 'colette') drawHeart(b.x, b.y - 18);
     else drawSlime(b, time);
   }
   for (const p of others.values()) drawInfo(p, p.name, false);

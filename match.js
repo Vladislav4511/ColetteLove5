@@ -13,6 +13,9 @@ const mid = c => c * T + T / 2;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(v => v[1]);
 
+// кем играют боты (Колетт пока только у них)
+const botKind = () => ['shelly', 'shelly', 'squeak', 'colette'][Math.random() * 4 | 0];
+
 function fighter(name, client, kind = 'shelly') {
   const hp = G.KINDS[kind].hp;
   return { id: nextId++, name, client, kind, bot: !client, x: 0, y: 0, face: 1, moving: false,
@@ -42,7 +45,7 @@ class Room {
     this.state = 'intro';
     this.endsAt = Date.now() + INTRO_MS;
     const names = shuffle(BOT_NAMES);
-    while (this.fighters.length < PLAYERS) this.fighters.push(fighter('Бот ' + names.pop(), null, Math.random() < 0.4 ? 'squeak' : 'shelly'));
+    while (this.fighters.length < PLAYERS) this.fighters.push(fighter('Бот ' + names.pop(), null, botKind()));
     shuffle(G.SPAWNS).forEach(([x, y], i) => {
       const f = this.fighters[i];
       f.x = mid(x); f.y = mid(y);
@@ -134,7 +137,7 @@ class Room {
       if (!v) return false;
       if (!b.shot.hit.has(v)) {
         b.shot.hit.add(v);
-        const d = G.KINDS[b.shot.owner.kind].damage + b.shot.owner.power;
+        const d = G.damage(p) + b.shot.owner.power;
         v.hp -= d;
         v.calm = v.heal = 0; // получил урон — тоже
         this.broadcast({ t: 'hit', id: v.id, d });

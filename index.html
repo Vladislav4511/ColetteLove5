@@ -50,7 +50,7 @@
   <div class="chip coins" aria-label="Монеты"><i class="coin"></i><span class="coinText">0</span></div>
   <h2>ДОРОГА НАГРАД</h2>
   <p id="roadCount"></p>
-  <div class="track"><div class="line"><i id="roadFill"></i></div><div id="gifts"></div></div>
+  <div class="track"><div class="road"><div class="line"><i id="roadFill"></i></div><div id="gifts"></div></div></div>
 </section>
 
 <section id="unlock" class="screen hidden">
@@ -59,6 +59,7 @@
   <div class="news">
     <h2>НОВЫЙ БОЕЦ</h2>
     <h3 id="unlockName"></h3>
+    <b id="unlockRarity"></b>
     <p id="unlockText"></p>
     <b id="unlockCount"></b>
     <button id="unlockOk" class="white">Отлично</button>
@@ -69,8 +70,9 @@
   <button id="fightersBack" class="chip">◀ Назад</button>
   <h2>БОЙЦЫ</h2>
   <div class="cards">
-    <button class="card" data-id="shelly"><span class="pic"></span><b>ШЕЛЛИ</b><small></small></button>
-    <button class="card locked" data-id="squeak"><span class="pic"></span><b>СКВИК</b><small></small></button>
+    <button class="card" data-id="shelly"><span class="pic"></span><b>ШЕЛЛИ</b><em></em><small></small></button>
+    <button class="card locked" data-id="squeak"><span class="pic"></span><b>СКВИК</b><em></em><small></small></button>
+    <button class="card locked" data-id="colette"><span class="pic"></span><b>КОЛЕТТ</b><em></em><small></small></button>
   </div>
   <div id="modal" class="hidden">
     <div class="window">
@@ -78,6 +80,7 @@
       <div id="mPic" class="pic"></div>
       <div class="info">
         <h3 id="mName"></h3>
+        <b id="mRarity"></b>
         <p id="mText"></p>
         <button id="choose" class="white"></button>
       </div>
