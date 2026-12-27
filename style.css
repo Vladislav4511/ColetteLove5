@@ -54,7 +54,6 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;touch-action:manipulat
   clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,14px 100%,0 50%)}
 button.chip:active{scale:.93}
 #nickChip{position:absolute;left:12px}
-#back{left:12px}
 .hero{width:min(300px,75vw);height:min(330px,40vh);display:flex;align-items:flex-end;justify-content:center}
 #heroSlot{position:relative;z-index:1;height:100%;width:100%;display:flex;align-items:flex-end;justify-content:center;padding-bottom:18px}
 #heroSlot>*{max-width:100%;max-height:100%;object-fit:contain;animation:float 2.6s ease-in-out infinite}
@@ -63,14 +62,13 @@ button.chip:active{scale:.93}
 
 #game{position:fixed;inset:0;touch-action:none}
 canvas{display:block;width:100%;height:100%}
-#stick{position:fixed;width:130px;height:130px;margin:-65px 0 0 -65px;border-radius:50%;
+#stick,#aim{position:fixed;width:130px;height:130px;margin:-65px 0 0 -65px;border-radius:50%;
   background:#0004;border:3px solid #fff6;pointer-events:none}
-#stick i{position:absolute;left:36px;top:36px;width:52px;height:52px;border-radius:50%;background:#fffd}
+#stick i,#aim i{position:absolute;left:36px;top:36px;width:52px;height:52px;border-radius:50%;background:#fffd}
 
 /* Меню в горизонтальном виде: Шелли по центру, кнопка справа снизу */
 #menu .hero{position:absolute;left:50%;bottom:11vh;translate:-50% 0;width:min(320px,34vw);height:78vh}
 #nickChip{left:max(12px,env(safe-area-inset-left))}
-#back{left:max(12px,env(safe-area-inset-left))}
 
 @media (max-height:520px){
   .screen{gap:2vh;padding:8px}
@@ -87,7 +85,6 @@ canvas{display:block;width:100%;height:100%}
 @keyframes turn{0%,25%{rotate:0deg}70%,100%{rotate:-90deg}}
 @media (orientation:portrait){#rotate{display:flex}}
 
-#online{position:fixed;top:calc(12px + env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));font-size:16px;font-weight:900;text-shadow:0 2px 3px #000;pointer-events:none}
 
 /* Бойцы */
 .sideBtn{position:absolute;left:max(20px,env(safe-area-inset-left));top:50%;translate:0 -50%;width:84px;height:84px;
@@ -117,3 +114,64 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 .info .white{align-self:flex-start;flex:none}
 .info .white:disabled{background:#8fa39a;cursor:default;scale:1}
 #close{position:absolute;top:8px;right:10px;width:38px;height:38px;border-radius:50% 50% 50% 8px;background:#ff5c93;font-weight:900}
+
+/* Профиль и трофеи */
+#profile{position:absolute;display:flex;gap:8px;top:calc(12px + env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left))}
+#profile .chip{position:static}
+.cup{width:22px;height:22px}
+/* Подбор */
+#count{font-size:clamp(52px,18vh,96px);font-weight:900;font-style:italic;line-height:1}
+#slots{display:flex;gap:8px}
+#slots i{width:22px;height:30px;border-radius:50% 50% 50% 5px;background:#04150d;border:2px solid #fff5}
+#slots i.on{background:#ff5c93;border-color:#fff}
+#left{font-size:18px}
+/* Бой */
+/* Красный джойстик атаки: всегда на месте, справа снизу */
+#aim{left:auto;top:auto;margin:0;right:max(34px,env(safe-area-inset-right));bottom:max(30px,env(safe-area-inset-bottom));
+  background:#c4202f55;border-color:#ff5563}
+#aim i{background:radial-gradient(circle at 35% 30%,#ff7b84,#e0222f 65%,#a80f1d);border:3px solid #fff;
+  left:30px;top:30px;width:64px;height:64px}
+#aim.active{background:#c4202f88}
+#aim.reload i{filter:brightness(.55)}
+#feed{position:fixed;list-style:none;top:calc(12px + env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));
+  display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none;font-size:13px}
+#feed li{background:#04150dcc;padding:4px 10px;border-radius:4px 12px}
+#feed b{color:#ffd23f}
+#banner{position:fixed;left:0;right:0;top:34%;padding:12px;text-align:center;font-size:clamp(40px,14vh,80px);font-weight:900;
+  font-style:italic;text-transform:uppercase;text-shadow:0 5px 0 #000;pointer-events:none;animation:in .3s}
+#banner.win{background:#c98a00cc}
+#banner.lose{background:#8f1f2ecc}
+#banner.good{background:#1f5fb8cc;font-size:clamp(30px,10vh,60px)}
+/* Итоги */
+#result h2{font-size:clamp(40px,14vh,72px);color:#ffd23f}
+#result.lose{background:radial-gradient(circle at 50% 45%,#6b2633,#2a0b12)}
+#result.lose h2{color:#ff8b98}
+#result.good{background:radial-gradient(circle at 50% 45%,#2b62a8,#0c2244)}
+#result.good h2{color:#8fd0ff;font-size:clamp(30px,11vh,58px)}
+#resultPlace{font-size:22px;font-weight:900}
+.reward{display:flex;align-items:center;gap:12px;font-size:40px;font-weight:900}
+.reward .cup{width:42px;height:42px}
+#match,#result{gap:1.8vh}
+#toast{position:fixed;z-index:15;left:50%;translate:-50% 0;top:14px;background:#04150dee;padding:10px 18px;border-radius:6px 16px;font-size:15px;white-space:nowrap}
+
+/* Монеты */
+.coins{position:absolute;right:max(12px,env(safe-area-inset-right))}
+.coin{width:24px;height:24px;flex:none;border-radius:50%;background:#ffd23f;border:3px solid #c98a00;box-shadow:inset 0 0 0 3px #ffe98a}
+/* Дорога наград */
+#road{justify-content:flex-start;padding-top:calc(16px + env(safe-area-inset-top));gap:1vh}
+#roadBack{left:max(12px,env(safe-area-inset-left))}
+#roadCount{font-size:18px;font-weight:900;color:#ffd23f}
+.track{position:relative;width:min(760px,94vw);margin:auto 0}
+.line{position:absolute;left:0;right:10%;top:52px;height:16px;border-radius:10px;background:#04150d;padding:3px}
+.line i{display:block;height:100%;width:0;border-radius:8px;background:linear-gradient(#ffe27a,#ffb81f)}
+#gifts{position:relative;display:grid;grid-template-columns:repeat(5,1fr)}
+.gift{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;color:#fff;font-weight:900}
+.gift .box{position:relative;width:64px;height:54px;margin:34px 0 8px;border-radius:8px 8px 14px 14px;background:#ff5c93;border:4px solid #fff}
+.gift .box::before{content:"";position:absolute;left:-9px;right:-9px;top:-14px;height:16px;border-radius:6px;background:#ff5c93;border:4px solid #fff}
+.gift .box::after{content:"";position:absolute;left:50%;top:-14px;bottom:0;width:12px;translate:-50% 0;background:#ffd23f}
+.gift b{font-size:20px}
+.gift small{font-size:13px;min-height:34px;line-height:1.3}
+.gift.locked .box{filter:grayscale(1) brightness(.65)}
+.gift.ready .box{animation:pulse .9s ease-in-out infinite}
+.gift.ready small{color:#ffd23f}
+.gift.claimed .box{opacity:.45}

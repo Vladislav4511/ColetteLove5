@@ -1,0 +1,224 @@
+// Подбор игроков и бой «Столкновение». Всё важное (урон, смерти, места) считает сервер.
+const G = require('./shared.js');
+const { T, W, H, PLAYERS } = G;
+
+const LOBBY_MS = +process.env.LOBBY_MS || 15000;
+const BOT_NAMES = ['Саша', 'Дима', 'Катя', 'Максим', 'Аня', 'Егор', 'Лиза', 'Артём', 'Соня', 'Миша', 'Кирилл', 'Юля'];
+const rooms = new Set();
+let nextId = 1;
+
+const cell = v => Math.floor(v / T);
+const mid = c => c * T + T / 2;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(v => v[1]);
+
+function fighter(name, client, kind = 'shelly') {
+  const hp = G.KINDS[kind].hp;
+  return { id: nextId++, name, client, kind, bot: !client, x: 0, y: 0, face: 1, moving: false,
+    hp, max: hp, power: 0, alive: true, cool: 0, budget: 100, think: 0, path: [], goal: null };
+}
+
+class Room {
+  constructor() {
+    this.state = 'lobby';
+    this.fighters = [];
+    this.bullets = [];
+    this.jars = [];
+    this.endsAt = Date.now() + LOBBY_MS;
+    this.time = 0;
+    rooms.add(this);
+  }
+  humans() { return this.fighters.filter(f => f.client); }
+  alive() { return this.fighters.filter(f => f.alive); }
+  broadcast(msg) { for (const f of this.humans()) if (f.client.fighter === f) f.client.send(msg); }
+  lobbyInfo() {
+    this.broadcast({ t: 'lobby', n: this.fighters.length, left: Math.max(0, Math.ceil((this.endsAt - Date.now()) / 1000)) });
+  }
+
+  start() {
+    this.state = 'play';
+    const names = shuffle(BOT_NAMES);
+    while (this.fighters.length < PLAYERS) this.fighters.push(fighter('Бот ' + names.pop(), null, Math.random() < 0.4 ? 'squeak' : 'shelly'));
+    shuffle(G.SPAWNS).forEach(([x, y], i) => {
+      const f = this.fighters[i];
+      f.x = mid(x); f.y = mid(y);
+      f.cool = f.bot ? 2 + Math.random() : 0; // боты не стреляют сразу
+    });
+    const list = this.fighters.map(f => ({ id: f.id, name: f.name, kind: f.kind }));
+    for (const f of this.humans()) f.client.send({ t: 'start', id: f.id, x: f.x, y: f.y, fighters: list });
+  }
+
+  shoot(f, a) {
+    if (!f.alive || f.cool > 0.08 || !Number.isFinite(a)) return;
+    f.cool = G.KINDS[f.kind].cooldown + (f.bot ? 0.5 + Math.random() * 0.9 : 0);
+    if (Math.abs(Math.cos(a)) > 0.15) f.face = Math.sign(Math.cos(a));
+    const shot = { owner: f, hit: new Set() }; // один выстрел бьёт каждого не больше раза
+    for (const p of G.pellets(f.x, f.y, a, f.kind)) this.bullets.push(Object.assign(p, { shot }));
+    this.broadcast({ t: 'shot', id: f.id, x: Math.round(f.x), y: Math.round(f.y), a });
+  }
+
+  kill(victim, killer) {
+    if (!victim.alive) return;
+    victim.alive = false;
+    const place = this.alive().length + 1;
+    this.jars.push({ id: nextId++, x: victim.x, y: victim.y });
+    this.broadcast({ t: 'feed', killer: killer ? killer.name : null, victim: victim.name });
+    if (victim.client && victim.client.fighter === victim) this.finishFor(victim, place);
+  }
+  finishFor(f, place) {
+    f.client.send({ t: 'end', win: place === 1, place, delta: G.PLACE_TROPHIES[place] });
+    f.client.fighter = f.client.room = null;
+  }
+  checkEnd() {
+    const alive = this.alive();
+    if (alive.length === 1 && alive[0].client) this.finishFor(alive[0], 1);
+    if (alive.length <= 1 || !alive.some(f => f.client)) rooms.delete(this);
+  }
+
+  // игрок вышел или пропала связь
+  leave(f) {
+    if (this.state === 'lobby') {
+      this.fighters = this.fighters.filter(o => o !== f);
+      if (!this.fighters.length) rooms.delete(this);
+      else this.lobbyInfo();
+    } else if (f.alive) {
+      f.client = null; f.bot = true;
+      this.kill(f, null);
+      this.checkEnd();
+    }
+  }
+
+  tick(dt) {
+    this.time += dt;
+    for (const f of this.alive()) {
+      f.cool = Math.max(0, f.cool - dt);
+      f.budget = Math.min(260, f.budget + G.SPEED * 1.25 * dt);
+      if (f.bot) this.think(f, dt);
+    }
+    this.bullets = this.bullets.filter(b => G.fly(b, dt, p => {
+      const v = this.fighters.find(f => f.alive && f !== b.shot.owner && Math.hypot(f.x - p.x, f.y - p.y) < p.hit);
+      if (!v) return false;
+      if (!b.shot.hit.has(v)) {
+        b.shot.hit.add(v);
+        v.hp -= G.KINDS[b.shot.owner.kind].damage + b.shot.owner.power;
+        if (v.hp <= 0) this.kill(v, b.shot.owner);
+      }
+      return true;
+    }));
+    for (const f of this.alive()) {
+      const i = this.jars.findIndex(j => dist(j, f) < 42);
+      if (i >= 0) { this.jars.splice(i, 1); f.power++; f.max++; f.hp++; }
+    }
+    this.checkEnd();
+    const p = this.alive().map(f => [f.id, Math.round(f.x), Math.round(f.y), f.face, f.moving ? 1 : 0, f.hp, f.max, f.power]);
+    this.broadcast({ t: 'state', p, j: this.jars.map(j => [j.id, Math.round(j.x), Math.round(j.y)]) });
+  }
+
+  /* ---------- Боты ---------- */
+  sees(a, b) {
+    const d = dist(a, b);
+    return d < T * 8 && (!G.inBush(b) || d < G.REVEAL);
+  }
+  clearShot(a, b) {
+    const d = dist(a, b);
+    for (let s = 0; s < d; s += 20)
+      if (G.stopsShot(cell(a.x + (b.x - a.x) * s / d), cell(a.y + (b.y - a.y) * s / d))) return false;
+    return true;
+  }
+  think(f, dt) {
+    const enemies = this.alive().filter(o => o !== f);
+    const near = list => list.slice().sort((a, b) => dist(a, f) - dist(b, f))[0];
+    const enemy = near(enemies.filter(o => this.sees(f, o)));
+    if (enemy && f.cool <= 0 && dist(f, enemy) < G.KINDS[f.kind].range * 0.85 && this.clearShot(f, enemy))
+      this.shoot(f, Math.atan2(enemy.y - f.y, enemy.x - f.x) + (Math.random() - 0.5) * 0.4);
+
+    f.think -= dt;
+    if (f.think <= 0) {
+      f.think = 0.4 + Math.random() * 0.2;
+      const jar = near(this.jars.filter(j => dist(j, f) < T * 8));
+      let goal = null;
+      if (enemy && dist(f, enemy) > G.KINDS[f.kind].range * 0.6) goal = enemy;
+      else if (!enemy && jar) goal = jar;
+      else if (!enemy && this.time > 25) goal = near(enemies); // поздно в бою боты идут искать всех
+      else if (enemy) goal = { x: f.x + (Math.random() - 0.5) * T * 4, y: f.y + (Math.random() - 0.5) * T * 4 };
+      if (goal) f.goal = null;
+      else {
+        if (!f.goal || dist(f, f.goal) < T) f.goal = { x: mid(2 + Math.random() * (W - 4) | 0), y: mid(2 + Math.random() * (H - 4) | 0) };
+        goal = f.goal;
+      }
+      f.path = findPath(f, goal);
+      if (!f.path.length) f.goal = null;
+    }
+
+    const next = f.path[0];
+    f.moving = !!next;
+    if (!next) return;
+    const dx = next.x - f.x, dy = next.y - f.y, d = Math.hypot(dx, dy), step = 200 * dt;
+    if (d <= step) { f.x = next.x; f.y = next.y; f.path.shift(); return; }
+    const x = f.x + dx / d * step, y = f.y + dy / d * step;
+    if (!G.blocked(x, f.y)) f.x = x;
+    if (!G.blocked(f.x, y)) f.y = y;
+    if (Math.abs(dx) > 8) f.face = Math.sign(dx);
+  }
+}
+
+// поиск пути по клеткам (в ширину)
+function findPath(from, to) {
+  const start = cell(from.y) * W + cell(from.x), end = cell(to.y) * W + cell(to.x);
+  const prev = new Int32Array(W * H).fill(-1);
+  const queue = [start];
+  prev[start] = start;
+  for (let i = 0; i < queue.length && prev[end] < 0; i++) {
+    const c = queue[i], x = c % W, y = c / W | 0;
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      const n = ny * W + nx;
+      if (!G.solid(nx, ny) && prev[n] < 0) { prev[n] = c; queue.push(n); }
+    }
+  }
+  const path = [];
+  if (prev[end] >= 0) for (let c = end; c !== start; c = prev[c]) path.unshift({ x: mid(c % W), y: mid(c / W | 0) });
+  return path;
+}
+
+/* ---------- Сообщения игроков ---------- */
+function message(client, m) {
+  if (m.t === 'join' && !client.room) {
+    let room = [...rooms].find(r => r.state === 'lobby' && r.fighters.length < PLAYERS);
+    if (!room) room = new Room();
+    client.room = room;
+    client.fighter = fighter(String(m.name || '').trim().slice(0, 14) || 'Боец', client, m.kind === 'squeak' ? 'squeak' : 'shelly');
+    room.fighters.push(client.fighter);
+    room.lobbyInfo();
+    if (room.fighters.length >= PLAYERS) room.start();
+    return;
+  }
+  const room = client.room, f = client.fighter;
+  if (!room || !f || room.state !== 'play') return;
+  if (m.t === 'shoot') room.shoot(f, m.a);
+  if (m.t === 'move' && f.alive && Number.isFinite(m.x) && Number.isFinite(m.y)) {
+    const d = Math.hypot(m.x - f.x, m.y - f.y);
+    if (d > f.budget || G.blocked(m.x, m.y)) return client.send({ t: 'pos', x: f.x, y: f.y });
+    f.budget -= d;
+    f.x = m.x; f.y = m.y; f.face = m.face < 0 ? -1 : 1; f.moving = !!m.moving;
+  }
+}
+function disconnect(client) {
+  if (client.room && client.fighter) client.room.leave(client.fighter);
+  client.room = client.fighter = null;
+}
+
+let last = Date.now(), lobbyClock = 0;
+function step() {
+  const now = Date.now(), dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  lobbyClock += dt;
+  const info = lobbyClock >= 0.5;
+  if (info) lobbyClock = 0;
+  for (const room of rooms) {
+    if (room.state === 'play') room.tick(dt);
+    else if (now >= room.endsAt) room.start();
+    else if (info) room.lobbyInfo();
+  }
+}
+
+module.exports = { message, disconnect, step, Room, rooms, fighter };

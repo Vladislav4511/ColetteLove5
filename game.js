@@ -20,35 +20,56 @@ addEventListener('keydown', playMusic);
 document.addEventListener('visibilitychange', () => document.hidden ? music.pause() : playMusic());
 
 /* ---------- Шелли ---------- */
-let shelly = new Image();
-const shellyReady = new Promise(done => {
-  shelly.onload = done;
-  shelly.onerror = () => { // файла нет — показываем заглушку
-    const c = document.createElement('canvas');
-    c.width = c.height = 200;
-    const g = c.getContext('2d');
-    g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(100, 100, 92, 0, 7); g.fill();
-    g.fillStyle = '#0d3b26'; g.textAlign = 'center'; g.font = 'bold 28px sans-serif';
-    g.fillText('shelly.png', 100, 110);
-    shelly = c;
-    done();
-  };
-  shelly.src = 'shelly.png';
-});
+const sprites = {};
+function loadSprite(kind, size) {
+  return new Promise(done => {
+    const img = new Image();
+    img.onload = () => { sprites[kind] = { img, size }; done(); };
+    img.onerror = () => { // файла нет — показываем заглушку
+      const c = document.createElement('canvas');
+      c.width = c.height = 200;
+      const g = c.getContext('2d');
+      g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(100, 100, 92, 0, 7); g.fill();
+      g.fillStyle = '#0d3b26'; g.textAlign = 'center'; g.font = 'bold 28px sans-serif';
+      g.fillText(kind + '.png', 100, 110);
+      sprites[kind] = { img: c, size };
+      done();
+    };
+    img.src = kind + '.png';
+  });
+}
+const spritesReady = Promise.all([loadSprite('shelly', 100), loadSprite('squeak', 92)]);
 
-/* ---------- Экраны ---------- */
+/* ---------- Экраны и трофеи ---------- */
+const { MAP, W, H, T, R, inBush, isBush, blocked } = CL5;
+const SCREENS = ['loading', 'nick', 'menu', 'road', 'fighters', 'match', 'game', 'result'];
 function show(id) {
-  ['loading', 'nick', 'menu', 'fighters', 'game'].forEach(s => $(s).classList.toggle('hidden', s !== id));
+  SCREENS.forEach(s => $(s).classList.toggle('hidden', s !== id));
 }
 let nickname = store.get('cl5_nick') || '';
-
+let trophies = Math.max(0, Math.min(CL5.MAX_TROPHIES, parseInt(store.get('cl5_trophies'), 10) || 0));
+function addTrophies(n) {
+  trophies = Math.max(0, Math.min(CL5.MAX_TROPHIES, trophies + n));
+  store.set('cl5_trophies', trophies);
+}
 function openMenu() {
   $('nickText').textContent = nickname;
+  const goal = Math.min(CL5.MAX_TROPHIES, Math.floor(trophies / 10) * 10 + 10);
+  $('trophyText').textContent = trophies + '/' + goal;
+  showCoins();
+  picture($('heroSlot'), FIGHTERS[selected]);
   show('menu');
 }
 function openNick() {
   $('nickInput').value = nickname;
   show('nick');
+}
+let toastTimer = 0;
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 3000);
 }
 $('nickForm').onsubmit = e => {
   e.preventDefault();
@@ -66,12 +87,7 @@ $('nickForm').onsubmit = e => {
 
 // Загрузка: полоска идёт минимум 2.5 секунды и ждёт картинку
 let loaded = false;
-shellyReady.then(() => {
-  loaded = true;
-  const el = shelly.cloneNode();
-  if (el.tagName === 'CANVAS') el.getContext('2d').drawImage(shelly, 0, 0);
-  $('heroSlot').replaceChildren(el);
-});
+spritesReady.then(() => { loaded = true; });
 const started = performance.now();
 (function progress(now) {
   let p = Math.min(1, Math.max(0, (now - started) / 2500));
@@ -82,53 +98,6 @@ const started = performance.now();
   else setTimeout(() => nickname ? openMenu() : openNick(), 250);
 })(started);
 
-/* ---------- Карта ----------
-   # каменная стена, B ящик, w вода, g куст, . трава
-   Задаём четверть карты прямоугольниками [что, x, y, ширина, высота],
-   остальные три четверти отражаются зеркально. */
-const QW = 30, QH = 20; // вся карта 60 × 40 клеток
-const SHAPES = [
-  ['g',4,3,6,3], ['g',4,6,3,2], ['#',13,3,5,1], ['#',13,4,1,3], ['B',21,2,2,3], ['g',23,2,4,2],
-  ['w',2,11,3,4], ['B',8,10,3,1], ['g',11,9,5,4], ['#',18,8,1,5], ['#',19,8,3,1],
-  ['w',23,7,5,3], ['g',20,13,6,3], ['B',26,13,2,2], ['#',7,16,5,1], ['g',2,17,5,2],
-  ['B',15,15,2,2], ['g',13,17,4,3], ['w',19,18,4,2], ['g',25,17,3,3], ['#',28,4,2,1]
-];
-const quarter = Array.from({ length: QH }, (_, y) =>
-  Array.from({ length: QW }, (_, x) => x === 0 || y === 0 ? '#' : '.'));
-for (const [c, x, y, w, h] of SHAPES)
-  for (let j = y; j < y + h; j++)
-    for (let i = x; i < x + w; i++) quarter[j][i] = c;
-const half = quarter.map(r => r.join('') + [...r].reverse().join(''));
-const MAP = [...half, ...[...half].reverse()];
-const W = MAP[0].length, H = MAP.length, T = 64;
-const solid = (x, y) => '#Bw'.includes(MAP[y]?.[x] ?? '#');
-
-const canvas = $('canvas'), ctx = canvas.getContext('2d');
-let vw = 0, vh = 0, zoom = 1;
-function resize() {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  vw = innerWidth; vh = innerHeight;
-  canvas.width = vw * dpr; canvas.height = vh * dpr;
-  zoom = Math.max(vh / (T * 10), vw / (T * 21));
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-addEventListener('resize', resize);
-
-const SIZE = 100; // высота Шелли на карте
-const R = 19; // радиус столкновения
-const player = { x: W * T / 2, y: H * T / 2, face: 1, walk: 0, moving: false };
-
-function blocked(x, y) {
-  for (let ty = Math.floor((y - R) / T); ty <= Math.floor((y + R) / T); ty++)
-    for (let tx = Math.floor((x - R) / T); tx <= Math.floor((x + R) / T); tx++) {
-      if (!solid(tx, ty)) continue;
-      const nx = Math.max(tx * T, Math.min(x, tx * T + T));
-      const ny = Math.max(ty * T, Math.min(y, ty * T + T));
-      if ((x - nx) ** 2 + (y - ny) ** 2 < R * R) return true;
-    }
-  return false;
-}
-
 /* ---------- Бойцы ---------- */
 const FIGHTERS = {
   shelly: {
@@ -136,11 +105,50 @@ const FIGHTERS = {
     text: 'Шелли — идеальный рейнджер. Она ответственная, выносливая и непревзойдённо обращается с ружьём, и ей непонятно, как Кольт перетянул всё внимание на себя...'
   },
   squeak: {
-    name: 'СКВИК', image: 'squeak.png', locked: true,
+    name: 'СКВИК', image: 'squeak.png', get locked() { return !claimed.includes(30); },
     text: 'Сквик — инопланетное существо, созданное из слюней. Он обожает веселиться и играть!'
   }
 };
-let selected = 'shelly'; // пока доступна только Шелли
+// Награды и монеты хранятся на телефоне
+let coins = parseInt(store.get('cl5_coins'), 10) || 0;
+let claimed = [];
+try { claimed = JSON.parse(store.get('cl5_claimed')) || []; } catch {}
+if (!Array.isArray(claimed)) claimed = [];
+let selected = store.get('cl5_fighter') === 'squeak' && claimed.includes(30) ? 'squeak' : 'shelly';
+function showCoins() {
+  for (const el of document.querySelectorAll('.coinText')) el.textContent = coins;
+}
+function openRoad() {
+  showCoins();
+  $('roadCount').textContent = 'Трофеи: ' + trophies;
+  // подарки стоят в серединах пяти равных частей: 10%, 30%, ... 90%
+  $('roadFill').style.width = Math.min(100, Math.max(0, trophies - 5) / 45 * 100) + '%';
+  $('gifts').replaceChildren(...CL5.ROAD.map(r => {
+    const got = claimed.includes(r.at), ready = !got && trophies >= r.at;
+    const btn = document.createElement('button');
+    btn.className = 'gift ' + (got ? 'claimed' : ready ? 'ready' : 'locked');
+    btn.dataset.at = r.at;
+    const prize = r.coins ? r.coins + ' монет' : 'Сквик';
+    const add = (tag, cls, text) => { const el = document.createElement(tag); el.className = cls; el.textContent = text; btn.append(el); };
+    add('span', 'box', '');
+    add('b', '', r.at);
+    add('small', '', got ? '✔ ' + prize : ready ? 'Забрать: ' + prize : prize);
+    btn.onclick = () => {
+      if (claimed.includes(r.at)) return;
+      if (trophies < r.at) return toast('Нужно ' + r.at + ' трофеев');
+      claimed.push(r.at);
+      coins += r.coins || 0;
+      store.set('cl5_claimed', JSON.stringify(claimed));
+      store.set('cl5_coins', coins);
+      toast(r.coins ? '+' + r.coins + ' монет' : 'Сквик открыт!');
+      openRoad();
+    };
+    return btn;
+  }));
+  show('road');
+}
+$('openRoad').onclick = openRoad;
+$('roadBack').onclick = openMenu;
 let opened = null;
 
 function picture(box, f) {
@@ -158,7 +166,8 @@ function picture(box, f) {
 function refreshCards() {
   for (const card of document.querySelectorAll('.card')) {
     const id = card.dataset.id;
-    card.querySelector('small').textContent = FIGHTERS[id].locked ? '🔒 ЗАКРЫТ' : id === selected ? '✔ ВЫБРАН' : '';
+    card.classList.toggle('locked', FIGHTERS[id].locked);
+    card.querySelector('small').textContent = FIGHTERS[id].locked ? '🔒 30 ТРОФЕЕВ' : id === selected ? '✔ ВЫБРАН' : '';
   }
 }
 for (const card of document.querySelectorAll('.card')) {
@@ -181,109 +190,260 @@ $('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
 $('choose').onclick = () => {
   if (FIGHTERS[opened].locked) return;
   selected = opened;
+  store.set('cl5_fighter', selected);
   closeModal();
   openMenu();
 };
 $('openFighters').onclick = () => { refreshCards(); closeModal(); show('fighters'); };
 $('fightersBack').onclick = openMenu;
 
-/* ---------- Мультиплеер ---------- */
-const others = new Map(); // id → другой игрок
-let ws = null, myId = null, inGame = false, connecting = false, sendTimer = 0, retry = 0;
+/* ---------- Бой ---------- */
+const canvas = $('canvas'), ctx = canvas.getContext('2d');
+let vw = 0, vh = 0, zoom = 1;
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  vw = innerWidth; vh = innerHeight;
+  canvas.width = vw * dpr; canvas.height = vh * dpr;
+  zoom = Math.max(vh / (T * 10), vw / (T * 21));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize);
 
-function connect(rejoin) {
-  clearTimeout(retry);
-  connecting = !rejoin;
-  $('online').textContent = 'Подключение…';
+const SIZE = 100; // высота для ника над бойцом
+const player = { x: W * T / 2, y: H * T / 2, face: 1, walk: 0, moving: false, hp: 15, max: 15, power: 0, kind: 'shelly' };
+const others = new Map(); // id → другой боец
+let ws = null, myId = null, phase = 'menu'; // menu | lobby | play | over
+let jars = [], bullets = [], names = new Map(), kinds = new Map(), aliveCount = 0;
+let sendTimer = 0, cooldown = 0, frame = 0, last = 0, overTimer = 0;
+
+const send = msg => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+
+function findMatch() {
+  phase = 'lobby';
+  lobbyView(1, 15);
+  show('match');
   const sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws = sock;
-  sock.onopen = () => sock.send(JSON.stringify({ t: 'join', name: nickname }));
+  sock.onopen = () => send({ t: 'join', name: nickname, kind: selected });
   sock.onmessage = e => {
     if (ws !== sock) return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.t === 'welcome') {
-      myId = m.id; connecting = false;
-      if (!rejoin) { player.x = m.x * T + T / 2; player.y = m.y * T + T / 2; }
-      rejoin = true;
-    } else if (m.t === 'state') {
-      const seen = new Set();
-      for (const q of m.players) {
-        if (q.id === myId) continue;
-        seen.add(q.id);
-        let p = others.get(q.id);
-        if (!p) others.set(q.id, p = { x: q.x, y: q.y, walk: 0 });
-        Object.assign(p, { tx: q.x, ty: q.y, face: q.face, moving: q.moving, name: q.name });
-      }
-      for (const id of others.keys()) if (!seen.has(id)) others.delete(id);
-      $('online').textContent = 'Игроков: ' + m.players.length;
-    }
+    if (m.t === 'lobby') lobbyView(m.n, m.left);
+    else if (m.t === 'start') startBattle(m);
+    else if (m.t === 'state') applyState(m);
+    else if (m.t === 'shot') addShot(m);
+    else if (m.t === 'pos') { player.x = m.x; player.y = m.y; }
+    else if (m.t === 'feed') addFeed(m.killer, m.victim);
+    else if (m.t === 'end') endBattle(m);
   };
   sock.onclose = () => {
-    if (ws !== sock) return;
-    connecting = false; myId = null; others.clear();
-    $('online').textContent = 'Нет связи, переподключаюсь…';
-    if (inGame) retry = setTimeout(() => connect(rejoin), 2000);
+    if (ws !== sock || phase === 'over') return;
+    leaveBattle();
+    toast('Связь с сервером потеряна');
   };
 }
-function disconnect() {
-  clearTimeout(retry);
-  const sock = ws; ws = null; myId = null; others.clear();
+function lobbyView(n, left) {
+  $('count').textContent = n + '/' + CL5.PLAYERS;
+  $('left').textContent = left > 0 ? 'Осталось ' + left + ' с' : 'Начинаем!';
+  [...$('slots').children].forEach((s, i) => s.classList.toggle('on', i < n));
+}
+function closeSocket() {
+  const sock = ws; ws = null;
   if (sock) sock.close();
 }
+function leaveBattle() {
+  phase = 'menu';
+  closeSocket();
+  cancelAnimationFrame(frame);
+  clearTimeout(overTimer);
+  releaseAll();
+  openMenu();
+}
+function startBattle(m) {
+  phase = 'play';
+  myId = m.id;
+  names = new Map(m.fighters.map(f => [f.id, f.name]));
+  kinds = new Map(m.fighters.map(f => [f.id, f.kind]));
+  aliveCount = names.size;
+  others.clear(); jars = []; bullets = []; cooldown = 0;
+  Object.assign(player, { x: m.x, y: m.y, face: 1, moving: false, hp: CL5.KINDS[kinds.get(myId)].hp, max: CL5.KINDS[kinds.get(myId)].hp, power: 0, dead: false, kind: kinds.get(myId) });
+  $('feed').replaceChildren();
+  $('banner').classList.add('hidden');
+  keys.clear(); releaseAll();
+  show('game');
+  resize();
+  last = performance.now();
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(loop);
+}
+function applyState(m) {
+  const seen = new Set();
+  aliveCount = m.p.length;
+  for (const [id, x, y, face, moving, hp, max, power] of m.p) {
+    if (id === myId) { Object.assign(player, { hp, max, power }); continue; }
+    seen.add(id);
+    let p = others.get(id);
+    if (!p) others.set(id, p = { x, y, walk: 0, name: names.get(id), kind: kinds.get(id) });
+    Object.assign(p, { tx: x, ty: y, face, moving: !!moving, hp, max, power });
+  }
+  for (const id of others.keys()) if (!seen.has(id)) others.delete(id);
+  jars = m.j;
+}
+function addShot(m) {
+  for (const p of CL5.pellets(m.x, m.y, m.a, kinds.get(m.id))) bullets.push(Object.assign(p, { owner: m.id }));
+  const p = others.get(m.id);
+  if (p && Math.abs(Math.cos(m.a)) > 0.15) p.face = Math.sign(Math.cos(m.a));
+}
+function addFeed(killer, victim) {
+  const li = document.createElement('li');
+  const b = text => { const el = document.createElement('b'); el.textContent = text; return el; };
+  if (killer) li.append(b(killer), ' убил ', b(victim));
+  else li.append(b(victim), ' вышел из боя');
+  $('feed').append(li);
+  while ($('feed').children.length > 4) $('feed').firstChild.remove();
+  setTimeout(() => li.remove(), 6000);
+}
+function endBattle(m) {
+  phase = 'over';
+  if (!m.win) player.dead = true;
+  addTrophies(m.delta); // сразу сохраняем, даже если игру закроют
+  releaseAll();
+  // 1 место — победа, 2–5 — победный проигрыш, 6–10 — поражение
+  const kind = m.place === 1 ? 'win' : m.place <= 5 ? 'good' : 'lose';
+  const title = { win: 'Победа', good: 'Победный проигрыш', lose: 'Поражение' }[kind];
+  $('banner').textContent = title;
+  $('banner').className = kind;
+  overTimer = setTimeout(() => {
+    cancelAnimationFrame(frame);
+    closeSocket();
+    $('resultTitle').textContent = title.toUpperCase();
+    $('result').classList.remove('win', 'good', 'lose');
+    $('result').classList.add(kind);
+    $('resultPlace').textContent = m.place + ' место';
+    $('resultDelta').textContent = (m.delta > 0 ? '+' : '') + m.delta;
+    show('result');
+  }, 2000);
+}
 function sync(dt) {
-  // чужие игроки плавно догоняют присланную позицию
   const k = Math.min(1, dt * 14);
   for (const p of others.values()) {
     p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
     if (p.moving) p.walk += dt * 13;
   }
+  bullets = bullets.filter(b => CL5.fly(b, dt, q =>
+    [[myId, player], ...others].some(([id, f]) => id !== b.owner && !f.dead && Math.hypot(f.x - q.x, f.y - q.y) < q.hit)));
   sendTimer += dt;
-  if (sendTimer >= 0.05 && myId !== null && ws.readyState === 1) {
+  if (sendTimer >= 0.05 && phase === 'play') {
     sendTimer = 0;
-    ws.send(JSON.stringify({ t: 'move', x: Math.round(player.x), y: Math.round(player.y), face: player.face, moving: player.moving }));
+    send({ t: 'move', x: Math.round(player.x), y: Math.round(player.y), face: player.face, moving: player.moving });
   }
 }
 
-/* ---------- Управление ---------- */
+/* ---------- Управление: слева ходьба, справа стрельба ---------- */
 const keys = new Set();
-const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
-addEventListener('keydown', e => keys.add(e.code));
-addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); release(); });
-canvas.addEventListener('pointerdown', e => {
-  if (joy.id !== null) return;
-  joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY;
-  canvas.setPointerCapture(e.pointerId);
-  const s = $('stick');
-  s.style.left = joy.ox + 'px'; s.style.top = joy.oy + 'px';
-  s.classList.remove('hidden');
+const move = { el: 'stick', id: null, ox: 0, oy: 0, x: 0, y: 0 };
+const aim = { el: 'aim', id: null, ox: 0, oy: 0, x: 0, y: 0 };
+
+// ближайший видимый враг в пределах выстрела
+function target() {
+  let best = null, bd = CL5.KINDS[player.kind].range + 30;
+  for (const p of others.values()) {
+    const d = Math.hypot(p.x - player.x, p.y - player.y);
+    if (d < bd && !unseen(p)) { best = p; bd = d; }
+  }
+  return best;
+}
+function shoot(angle) {
+  if (phase !== 'play' || cooldown > 0) return;
+  if (angle === undefined) {
+    const t = target();
+    angle = t ? Math.atan2(t.y - player.y, t.x - player.x) : player.face < 0 ? Math.PI : 0;
+  }
+  cooldown = CL5.KINDS[player.kind].cooldown;
+  if (Math.abs(Math.cos(angle)) > 0.15) player.face = Math.sign(Math.cos(angle));
+  send({ t: 'move', x: Math.round(player.x), y: Math.round(player.y), face: player.face, moving: player.moving });
+  send({ t: 'shoot', a: angle });
+}
+// где точка экрана находится на карте
+function camera() {
+  const sw = vw / zoom, sh = vh / zoom;
+  const cam = (p, screen, world) => world < screen ? (world - screen) / 2 : Math.max(0, Math.min(p - screen / 2, world - screen));
+  return { x: cam(player.x, sw, W * T), y: cam(player.y, sh, H * T), w: sw, h: sh };
+}
+
+addEventListener('keydown', e => {
+  keys.add(e.code);
+  if (e.code === 'Space') shoot();
 });
-canvas.addEventListener('pointermove', e => {
-  if (e.pointerId !== joy.id) return;
-  let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy;
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); releaseAll(); });
+function drag(s, e) {
+  let dx = e.clientX - s.ox, dy = e.clientY - s.oy;
   const d = Math.hypot(dx, dy), max = 50;
   if (d > max) { dx *= max / d; dy *= max / d; }
-  joy.x = dx / max; joy.y = dy / max;
-  $('stick').firstElementChild.style.transform = `translate(${dx}px,${dy}px)`;
-});
-function release() {
-  joy.id = null; joy.x = joy.y = 0;
-  $('stick').classList.add('hidden');
-  $('stick').firstElementChild.style.transform = '';
+  s.x = dx / max; s.y = dy / max;
+  $(s.el).firstElementChild.style.transform = `translate(${dx}px,${dy}px)`;
 }
-canvas.addEventListener('pointerup', release);
-canvas.addEventListener('pointercancel', release);
+function release(s) {
+  s.id = null; s.x = s.y = 0; s.dragged = false;
+  if (s === move) $(s.el).classList.add('hidden'); // джойстик атаки остаётся на экране
+  else $(s.el).classList.remove('active');
+  $(s.el).firstElementChild.style.transform = '';
+}
+function releaseAll() { release(move); release(aim); }
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') {
+    const c = camera();
+    shoot(Math.atan2(c.y + e.clientY / zoom - player.y, c.x + e.clientX / zoom - player.x));
+    return;
+  }
+  const s = e.clientX < vw / 2 ? move : aim;
+  if (s.id !== null) return;
+  s.id = e.pointerId; s.ox = e.clientX; s.oy = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+  const el = $(s.el);
+  if (s === move) {
+    el.style.left = s.ox + 'px'; el.style.top = s.oy + 'px';
+    el.classList.remove('hidden');
+  } else {
+    el.classList.add('active');
+    // если палец на самом джойстике, целимся от его центра
+    const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (Math.hypot(e.clientX - cx, e.clientY - cy) < r.width / 2) { s.ox = cx; s.oy = cy; drag(s, e); }
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  for (const s of [move, aim]) if (e.pointerId === s.id) {
+    drag(s, e);
+    if (Math.hypot(s.x, s.y) > 0.45) s.dragged = true;
+  }
+});
+canvas.addEventListener('pointerup', e => {
+  if (e.pointerId === move.id) release(move);
+  if (e.pointerId === aim.id) {
+    // потянул и отпустил — выстрел в ту сторону; вернул в центр — отмена;
+    // просто коснулся — по ближайшему врагу
+    if (Math.hypot(aim.x, aim.y) > 0.3) shoot(Math.atan2(aim.y, aim.x));
+    else if (!aim.dragged) shoot();
+    release(aim);
+  }
+});
+canvas.addEventListener('pointercancel', e => {
+  for (const s of [move, aim]) if (e.pointerId === s.id) release(s);
+});
 
 function update(dt) {
-  if (connecting) return; // ждём свой спавн
+  cooldown = Math.max(0, cooldown - dt);
+  $('aim').classList.toggle('reload', cooldown > 0);
+  if (phase !== 'play') { player.moving = false; return; }
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
-  let dx = joy.x + k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
-  let dy = joy.y + k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp');
+  let dx = move.x + k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
+  let dy = move.y + k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp');
   const len = Math.hypot(dx, dy);
   if (len > 1) { dx /= len; dy /= len; }
   player.moving = len > 0.12;
   if (!player.moving) return;
-  const step = 250 * dt;
+  const step = CL5.SPEED * dt;
   if (!blocked(player.x + dx * step, player.y)) player.x += dx * step;
   if (!blocked(player.x, player.y + dy * step)) player.y += dy * step;
   if (Math.abs(dx) > 0.15) player.face = Math.sign(dx);
@@ -315,8 +475,6 @@ function drawTile(c, x, y, time) {
   }
 }
 /* Кусты: соседние клетки сливаются в одни заросли */
-const isBush = (x, y) => MAP[y]?.[x] === 'g';
-const inBush = p => isBush(Math.floor(p.x / T), Math.floor(p.y / T));
 const rnd = (x, y, i) => { const v = Math.sin(x * 127.1 + y * 311.7 + i * 74.7) * 43758.5; return v - Math.floor(v); };
 
 function drawBushRow(y, x0, x1, time) {
@@ -351,8 +509,7 @@ function drawBushRow(y, x0, x1, time) {
 }
 
 // Враг в кустах не виден, пока ты далеко от него
-const REVEAL = T * 2.5;
-const unseen = p => inBush(p) && Math.hypot(p.x - player.x, p.y - player.y) > REVEAL;
+const unseen = p => inBush(p) && Math.hypot(p.x - player.x, p.y - player.y) > CL5.REVEAL;
 
 function drawPlayer(p, mine) {
   const hiding = inBush(p);
@@ -362,30 +519,62 @@ function drawPlayer(p, mine) {
   const bob = p.moving ? Math.abs(Math.sin(p.walk)) * 5 : 0;
   ctx.strokeStyle = mine ? '#7dffb0' : '#ff5c5c'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.ellipse(x, y + 15, 29, 12, 0, 0, 7); ctx.stroke();
-  const k = SIZE / Math.max(shelly.width, shelly.height);
-  const w = shelly.width * k, h = shelly.height * k;
+  const { img, size } = sprites[p.kind];
+  const k = size / Math.max(img.width, img.height);
+  const w = img.width * k, h = img.height * k;
   ctx.save();
   ctx.translate(x, y + 19 - bob);
   ctx.scale(p.face, 1);
   if (p.moving) ctx.rotate(Math.sin(p.walk) * 0.06);
-  ctx.drawImage(shelly, -w / 2, -h, w, h);
+  ctx.drawImage(img, -w / 2, -h, w, h);
   ctx.restore();
   ctx.globalAlpha = 1;
 }
-// Ник рисуется после кустов, чтобы они его не закрывали
-function drawName(p, name, mine) {
-  if (!mine && unseen(p)) return; // ник прячется вместе с игроком
+// Ник и здоровье рисуются после кустов, чтобы их не закрывало
+function drawInfo(p, name, mine) {
+  if (!mine && unseen(p)) return;
   const bob = p.moving ? Math.abs(Math.sin(p.walk)) * 5 : 0;
-  const y = p.y + 12 - SIZE - bob;
-  ctx.font = '900 18px system-ui,sans-serif'; ctx.textAlign = 'center';
+  const y = p.y + 4 - SIZE - bob;
+  ctx.font = '900 16px system-ui,sans-serif'; ctx.textAlign = 'center';
   ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.strokeStyle = '#04150d';
-  ctx.strokeText(name, p.x, y);
-  ctx.fillStyle = mine ? '#fff' : '#ffb3b3'; ctx.fillText(name, p.x, y);
+  ctx.strokeText(name, p.x, y - 8);
+  ctx.fillStyle = mine ? '#fff' : '#ffb3b3'; ctx.fillText(name, p.x, y - 8);
+  box(p.x - 34, y - 2, 68, 16, 5, '#04150d');
+  box(p.x - 32, y, Math.max(0, 64 * p.hp / p.max), 12, 4, mine ? '#35c46a' : '#e8484f');
+  ctx.font = '900 12px system-ui,sans-serif'; ctx.fillStyle = '#fff';
+  ctx.fillText(p.hp, p.x, y + 10);
+  if (p.power) {
+    box(p.x + 36, y - 3, 22, 18, 6, '#ff5c93');
+    ctx.fillStyle = '#fff'; ctx.fillText(p.power, p.x + 47, y + 10);
+  }
+  if (mine) box(p.x - 32, y + 17, 64 * (1 - cooldown / CL5.KINDS[player.kind].cooldown), 5, 2, '#ffd23f'); // перезарядка
+}
+// Слизь: вытянутый сгусток, летит как луч
+function drawSlime(b, time) {
+  ctx.save();
+  ctx.translate(b.x, b.y - 18);
+  ctx.rotate(Math.atan2(b.vy, b.vx));
+  const w = Math.sin(time * 30) * 2;
+  box(-44, -10 - w / 2, 56, 20 + w, 10, '#3d6b00');
+  box(-41, -7 - w / 2, 50, 14 + w, 7, '#b6f23a');
+  box(-20, -3, 24, 6, 3, '#f6ffd8');
+  dot(-52, w * 2, 5, '#b6f23a'); dot(-63, -w * 2, 3, '#b6f23a');
+  ctx.restore();
+}
+// Банка усиления
+function drawJar(x, y, time) {
+  const b = Math.sin(time * 4 + x) * 3;
+  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(x, y + 16, 22, 9, 0, 0, 7); ctx.stroke();
+  box(x - 15, y - 17 + b, 30, 32, 9, '#04150d');
+  box(x - 12, y - 14 + b, 24, 26, 7, '#d9f6ff');
+  box(x - 12, y - 4 + b, 24, 16, 6, '#ff5c93');
+  box(x - 11, y - 23 + b, 22, 9, 3, '#04150d');
+  box(x - 9, y - 21 + b, 18, 5, 2, '#ffd23f');
+  box(x - 7, y - 10 + b, 4, 16, 2, '#ffffffaa');
 }
 function draw(time) {
-  const sw = vw / zoom, sh = vh / zoom;
-  const cam = (p, screen, world) => world < screen ? (world - screen) / 2 : Math.max(0, Math.min(p - screen / 2, world - screen));
-  const cx = cam(player.x, sw, W * T), cy = cam(player.y, sh, H * T);
+  const { x: cx, y: cy, w: sw, h: sh } = camera();
   ctx.fillStyle = '#082719'; ctx.fillRect(0, 0, vw, vh);
   ctx.save();
   ctx.scale(zoom, zoom);
@@ -397,24 +586,37 @@ function draw(time) {
       ctx.fillStyle = (x + y) % 2 ? '#276f46' : '#2b784c';
       ctx.fillRect(x * T, y * T, T + 1, T + 1);
     }
-  // Ряды рисуются сверху вниз: то, что ниже игрока, перекрывает его
-  const everyone = [player, ...others.values()].sort((a, b) => a.y - b.y);
-  
+  // куда полетит выстрел
+  if (Math.hypot(aim.x, aim.y) > 0.3 && !player.dead) {
+    const a = Math.atan2(aim.y, aim.x);
+    ctx.fillStyle = '#ffffff33';
+    ctx.beginPath(); ctx.moveTo(player.x, player.y);
+    const wide = player.kind === 'squeak' ? 0.08 : 0.28;
+    ctx.arc(player.x, player.y, CL5.KINDS[player.kind].range, a - wide, a + wide);
+    ctx.fill();
+  }
+  const everyone = [...others.values()];
+  if (!player.dead) everyone.push(player);
+  everyone.sort((a, b) => a.y - b.y);
+  // Ряды рисуются сверху вниз: то, что ниже бойца, перекрывает его
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) drawTile(MAP[y][x], x * T, y * T, time);
     drawBushRow(y, x0, x1, time);
+    for (const [, x, jy] of jars) if (Math.floor(jy / T) === y) drawJar(x, jy, time);
     for (const p of everyone)
       if (Math.floor(p.y / T) === y && !inBush(p)) drawPlayer(p, p === player);
   }
-  // кто в кустах: себя видно всегда, врага только вблизи (полупрозрачно)
   for (const p of everyone) if (inBush(p)) drawPlayer(p, p === player);
-  for (const p of others.values()) drawName(p, p.name, false);
-  drawName(player, nickname, true);
+  for (const b of bullets) {
+    if (b.kind === 'shelly') { dot(b.x, b.y - 18, 7, '#7a3b00'); dot(b.x, b.y - 18, 5, '#ffd23f'); }
+    else drawSlime(b, time);
+  }
+  for (const p of others.values()) drawInfo(p, p.name, false);
+  if (!player.dead) drawInfo(player, nickname, true);
   ctx.restore();
 }
 
 /* ---------- Игровой цикл ---------- */
-let frame = 0, last = 0;
 function loop(now) {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.05));
   last = now;
@@ -435,22 +637,8 @@ async function goFullscreen() {
 }
 addEventListener('pointerup', goFullscreen, true);
 addEventListener('click', goFullscreen, true);
-addEventListener('orientationchange', () => { keys.clear(); release(); });
+addEventListener('orientationchange', () => { keys.clear(); releaseAll(); });
 
-$('play').onclick = () => {
-  show('game');
-  resize();
-  keys.clear();
-  playMusic();
-  inGame = true;
-  connect(false);
-  last = performance.now();
-  frame = requestAnimationFrame(loop);
-};
-$('back').onclick = () => {
-  inGame = false;
-  disconnect();
-  cancelAnimationFrame(frame);
-  release();
-  openMenu();
-};
+$('play').onclick = () => { playMusic(); findMatch(); };
+$('cancel').onclick = leaveBattle;
+$('toMenu').onclick = () => { phase = 'menu'; openMenu(); };

@@ -8,6 +8,7 @@ const FILES = {
   'index.html': 'text/html; charset=utf-8',
   'style.css': 'text/css; charset=utf-8',
   'game.js': 'text/javascript; charset=utf-8',
+  'shared.js': 'text/javascript; charset=utf-8',
   'shelly.png': 'image/png',
   'squeak.png': 'image/png',
   'menu.mp3': 'audio/mpeg'
@@ -39,12 +40,10 @@ const server = http.createServer((req, res) => {
   });
 });
 
-/* ---------- Мультиплеер ---------- */
-// Места появления (клетки карты 60×40)
-const SPAWNS = [[9, 7], [50, 32], [50, 7], [9, 32], [30, 5], [30, 34], [8, 20], [51, 20], [30, 20], [20, 20], [39, 20], [20, 8], [39, 31], [39, 8], [20, 31]];
-const MAX_PLAYERS = 30;
+/* ---------- Мультиплеер: бой считается в match.js ---------- */
+const match = require('./match.js');
+const MAX_CLIENTS = 80;
 const clients = new Set();
-let nextId = 1;
 
 function frame(opcode, data) {
   const len = data.length;
@@ -56,41 +55,20 @@ function send(c, obj) {
   const f = frame(1, Buffer.from(JSON.stringify(obj)));
   if (f && !c.socket.destroyed && c.socket.writableLength < 65536) c.socket.write(f);
 }
-function freeSpawn() {
-  // самое дальнее от остальных игроков место
-  let best = SPAWNS[0], bestDist = -1;
-  for (const [x, y] of SPAWNS) {
-    let d = Infinity;
-    for (const c of clients) if (c.player) d = Math.min(d, Math.hypot(c.player.x - (x * 64 + 32), c.player.y - (y * 64 + 32)));
-    if (d > bestDist) { bestDist = d; best = [x, y]; }
-  }
-  return best;
-}
 function onMessage(c, text) {
   let m;
   try { m = JSON.parse(text); } catch { return; }
-  if (!m) return;
-  if (m.t === 'join' && !c.player) {
-    if ([...clients].filter(o => o.player).length >= MAX_PLAYERS) return c.socket.destroy();
-    const [x, y] = freeSpawn();
-    const name = String(m.name || '').trim().slice(0, 14) || 'Боец';
-    c.player = { id: nextId++, name, x: x * 64 + 32, y: y * 64 + 32, face: 1, moving: false };
-    send(c, { t: 'welcome', id: c.player.id, x, y });
-  } else if (m.t === 'move' && c.player && Number.isFinite(m.x) && Number.isFinite(m.y)) {
-    Object.assign(c.player, {
-      x: Math.max(0, Math.min(m.x, 3840)), y: Math.max(0, Math.min(m.y, 2560)),
-      face: m.face < 0 ? -1 : 1, moving: !!m.moving
-    });
-  }
+  if (m) match.message(c, m);
 }
 
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
-  if (!key || clients.size >= MAX_PLAYERS * 2) return socket.destroy();
+  if (!key || clients.size >= MAX_CLIENTS) return socket.destroy();
   const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
     `Sec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  const c = { socket, player: null, seen: Date.now() };
+  const c = { socket, room: null, fighter: null, seen: Date.now() };
+  c.send = obj => send(c, obj);
   clients.add(c);
   let buf = Buffer.alloc(0);
   socket.on('data', chunk => {
@@ -112,21 +90,18 @@ server.on('upgrade', (req, socket) => {
       if (opcode === 1) onMessage(c, data.toString());
     }
   });
-  const drop = () => { clients.delete(c); socket.destroy(); };
+  const drop = () => { clients.delete(c); match.disconnect(c); socket.destroy(); };
   socket.on('close', drop);
   socket.on('end', drop);
   socket.on('error', drop);
 });
 
-// 20 раз в секунду рассылаем всем, кто где стоит
-setInterval(() => {
-  const players = [...clients].filter(c => c.player).map(c => c.player);
-  for (const c of clients) if (c.player) send(c, { t: 'state', players });
-}, 50);
+// 20 раз в секунду двигаем все бои
+setInterval(match.step, 50);
 // проверяем связь и убираем пропавших
 setInterval(() => {
   for (const c of clients) {
-    if (Date.now() - c.seen > 30000) { clients.delete(c); c.socket.destroy(); }
+    if (Date.now() - c.seen > 30000) { clients.delete(c); match.disconnect(c); c.socket.destroy(); }
     else c.socket.write(frame(9, Buffer.alloc(0)));
   }
 }, 10000);
