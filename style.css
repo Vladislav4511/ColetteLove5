@@ -270,6 +270,9 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 .ticket{display:inline-block;width:34px;height:21px;background:#fff;border-radius:4px;
   mask:radial-gradient(circle at 0 50%,#0000 5px,#000 5.5px) left/51% 100% no-repeat,radial-gradient(circle at 100% 50%,#0000 5px,#000 5.5px) right/51% 100% no-repeat}
 
+#openRoad.gift-ready{background:#ffd23f;color:#04150d}
+#openRoad.gift-ready .cup path{fill:#04150d}
+
 /* Новый боец */
 #unlock{flex-direction:row;gap:4vw;overflow:hidden;background:radial-gradient(circle at 28% 50%,#3fae72,#0f4229 55%,#06190f)}
 .rays{position:absolute!important;left:28%;top:50%;width:220vmax;height:220vmax;margin:-110vmax 0 0 -110vmax;pointer-events:none;

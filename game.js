@@ -104,6 +104,8 @@ function openMenu() {
   $('nickText').textContent = nickname;
   const goal = (CL5.ROAD.find(r => r.at > trophies) || { at: CL5.MAX_TROPHIES }).at;
   $('trophyText').textContent = trophies + '/' + goal;
+  // жёлтый фон, пока есть несобранный подарок
+  $('openRoad').classList.toggle('gift-ready', CL5.ROAD.some(r => trophies >= r.at && !(r.gems ? r.at in gemGot : claimed.includes(r.at))));
   showCoins();
   picture($('heroSlot'), FIGHTERS[selected]);
   show('menu');
@@ -173,6 +175,12 @@ let hasColette = store.get('cl5_colette') === '1';
 const saved = store.get('cl5_fighter');
 let selected = (saved === 'squeak' && claimed.includes(30)) || (saved === 'colette' && hasColette) ? saved : 'shelly';
 // кристаллы: сколько всего и сколько выпало в каждом забранном подарке
+// один раз обнуляем кристаллы всем: у подарков на дороге новые места
+if (store.get('cl5_gemreset') !== '1') {
+  store.set('cl5_gems', 0);
+  store.set('cl5_gemgot', '{}');
+  store.set('cl5_gemreset', '1');
+}
 let gems = parseInt(store.get('cl5_gems'), 10) || 0;
 let gemGot = {};
 try { gemGot = JSON.parse(store.get('cl5_gemgot')) || {}; } catch {}
