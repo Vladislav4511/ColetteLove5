@@ -226,7 +226,7 @@ function message(client, m) {
     let room = [...rooms].find(r => r.state === 'lobby' && r.fighters.length < PLAYERS);
     if (!room) room = new Room();
     client.room = room;
-    client.fighter = fighter(String(m.name || '').trim().slice(0, 14) || 'Боец', client, m.kind === 'squeak' ? 'squeak' : 'shelly');
+    client.fighter = fighter(String(m.name || '').trim().slice(0, 14) || 'Боец', client, ['squeak', 'colette'].includes(m.kind) ? m.kind : 'shelly');
     room.fighters.push(client.fighter);
     room.lobbyInfo();
     if (room.fighters.length >= PLAYERS) room.intro();

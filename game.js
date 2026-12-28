@@ -86,7 +86,7 @@ const spritesReady = Promise.all([loadSprite('shelly', 100), loadSprite('squeak'
 
 /* ---------- Экраны и трофеи ---------- */
 const { MAP, W, H, T, R, inBush, isBush, blocked } = CL5;
-const SCREENS = ['loading', 'nick', 'menu', 'road', 'unlock', 'fighters', 'match', 'intro', 'game', 'result'];
+const SCREENS = ['loading', 'nick', 'menu', 'road', 'shop', 'boxes', 'unlock', 'fighters', 'match', 'intro', 'game', 'result'];
 function show(id) {
   SCREENS.forEach(s => $(s).classList.toggle('hidden', s !== id));
   if (id === 'loading' || id === 'intro') setSound(null);
@@ -100,6 +100,7 @@ function addTrophies(n) {
   store.set('cl5_trophies', trophies);
 }
 function openMenu() {
+  renderBoxButton();
   $('nickText').textContent = nickname;
   const goal = (CL5.ROAD.find(r => r.at > trophies) || { at: CL5.MAX_TROPHIES }).at;
   $('trophyText').textContent = trophies + '/' + goal;
@@ -155,7 +156,7 @@ const FIGHTERS = {
     text: 'Сквик — инопланетное существо, созданное из слюней. Он обожает веселиться и играть!'
   },
   colette: {
-    name: 'КОЛЕТТ', image: 'colette.png', icon: 'icon_colette.png', rarity: 'Сверхъестественная', tier: 'super', locked: true,
+    name: 'КОЛЕТТ', image: 'colette.png', icon: 'icon_colette.png', rarity: 'Сверхъестественная', tier: 'super', get locked() { return !hasColette; },
     text: 'Колетт — большая фанатка с острой улыбкой. Атакует сердечками: чем дальше цель, тем сильнее удар.'
   }
 };
@@ -168,9 +169,17 @@ let coins = parseInt(store.get('cl5_coins'), 10) || 0;
 let claimed = [];
 try { claimed = JSON.parse(store.get('cl5_claimed')) || []; } catch {}
 if (!Array.isArray(claimed)) claimed = [];
-let selected = store.get('cl5_fighter') === 'squeak' && claimed.includes(30) ? 'squeak' : 'shelly';
+let hasColette = store.get('cl5_colette') === '1';
+const saved = store.get('cl5_fighter');
+let selected = (saved === 'squeak' && claimed.includes(30)) || (saved === 'colette' && hasColette) ? saved : 'shelly';
+// кристаллы: сколько всего и сколько выпало в каждом забранном подарке
+let gems = parseInt(store.get('cl5_gems'), 10) || 0;
+let gemGot = {};
+try { gemGot = JSON.parse(store.get('cl5_gemgot')) || {}; } catch {}
+const gemWord = n => n === 1 ? ' кристалл' : ' кристалла';
 function showCoins() {
   for (const el of document.querySelectorAll('.coinText')) el.textContent = coins;
+  for (const el of document.querySelectorAll('.gemText')) el.textContent = gems;
 }
 function openRoad() {
   showCoins();
@@ -182,18 +191,27 @@ function openRoad() {
   else if (n > 0) steps = n - 0.5 + (trophies - CL5.ROAD[n - 1].at) / (CL5.ROAD[n].at - CL5.ROAD[n - 1].at);
   $('roadFill').style.width = steps / CL5.ROAD.length * 100 + '%';
   $('gifts').replaceChildren(...CL5.ROAD.map(r => {
-    const got = claimed.includes(r.at), ready = !got && trophies >= r.at;
+    const isGot = () => r.gems ? r.at in gemGot : claimed.includes(r.at);
+    const got = isGot(), ready = !got && trophies >= r.at;
     const btn = document.createElement('button');
-    btn.className = 'gift ' + (got ? 'claimed' : ready ? 'ready' : 'locked');
+    btn.className = 'gift ' + (got ? 'claimed' : ready ? 'ready' : 'locked') + (r.gems ? ' crystal' : '');
     btn.dataset.at = r.at;
-    const prize = r.coins ? r.coins + ' монет' : 'Сквик';
+    const prize = r.gems ? (got ? gemGot[r.at] + gemWord(gemGot[r.at]) : r.gems + gemWord(r.gems)) : r.coins ? r.coins + ' монет' : 'Сквик';
     const add = (tag, cls, text) => { const el = document.createElement(tag); el.className = cls; el.textContent = text; btn.append(el); };
     add('span', 'box', '');
     add('b', '', r.at);
     add('small', '', got ? '✔ ' + prize : ready ? 'Забрать: ' + prize : prize);
     btn.onclick = () => {
-      if (claimed.includes(r.at)) return;
+      if (isGot()) return;
       if (trophies < r.at) return toast('Нужно ' + r.at + ' трофеев');
+      if (r.gems) {
+        gemGot[r.at] = r.gems;
+        gems += r.gems;
+        store.set('cl5_gemgot', JSON.stringify(gemGot));
+        store.set('cl5_gems', gems);
+        toast('+' + r.gems + gemWord(r.gems));
+        return openRoad();
+      }
       claimed.push(r.at);
       coins += r.coins || 0;
       store.set('cl5_claimed', JSON.stringify(claimed));
@@ -219,7 +237,8 @@ function showUnlock(id) {
   $('unlockCount').textContent = 'Бойцы: ' + all.filter(x => !x.locked).length + '/' + all.length;
   show('unlock');
 }
-$('unlockOk').onclick = openRoad;
+let unlockBack = openRoad; // куда вернуться после экрана «Новый боец»
+$('unlockOk').onclick = () => { const back = unlockBack; unlockBack = openRoad; back(); };
 $('openRoad').onclick = openRoad;
 $('roadBack').onclick = openMenu;
 let opened = null;
@@ -240,8 +259,11 @@ function refreshCards() {
   for (const card of document.querySelectorAll('.card')) {
     const id = card.dataset.id;
     card.classList.toggle('locked', FIGHTERS[id].locked);
-    showRarity(card.querySelector('em'), FIGHTERS[id]);
-    card.querySelector('small').textContent = FIGHTERS[id].locked ? (id === 'squeak' ? '🔒 30 ТРОФЕЕВ' : '🔒 ЗАБЛОКИРОВАН') : id === selected ? '✔ ВЫБРАН' : '';
+    // радужное окошко только у открытого сверхъестественного, остальные серые
+    const bright = FIGHTERS[id].tier === 'super' && !FIGHTERS[id].locked;
+    card.classList.toggle('super', bright);
+    card.classList.toggle('common', !bright);
+    card.querySelector('small').textContent = FIGHTERS[id].locked ? (id === 'squeak' ? '🔒 30 ТРОФЕЕВ' : '🎁 МОЖНО ВЫБИТЬ ИЗ ЯЩИКА') : id === selected ? '✔ ВЫБРАН' : '';
   }
 }
 for (const card of document.querySelectorAll('.card')) {
@@ -251,11 +273,12 @@ for (const card of document.querySelectorAll('.card')) {
     opened = id;
     $('mName').textContent = f.name;
     showRarity($('mRarity'), f);
+    document.querySelector('#modal .window').className = 'window ' + (f.locked ? 'common' : f.tier);
     $('mText').textContent = f.text;
     $('mPic').classList.toggle('locked', f.locked);
     picture($('mPic'), f);
     $('choose').disabled = f.locked;
-    $('choose').textContent = f.locked ? '🔒 Закрыт' : 'Выбрать';
+    $('choose').textContent = f.locked ? ($('mName').textContent === FIGHTERS.colette.name ? '🎁 Можно выбить из ящика' : '🔒 Закрыт') : 'Выбрать';
     $('modal').classList.remove('hidden');
   };
 }
@@ -269,6 +292,135 @@ $('choose').onclick = () => {
   closeModal();
   openMenu();
 };
+/* ---------- Магазин ---------- */
+let bought = [];
+try { bought = JSON.parse(store.get('cl5_bought')) || []; } catch {}
+if (!Array.isArray(bought)) bought = [];
+const offerLive = o => Date.now() < o.until;
+function timeLeft(ms) {
+  const m = Math.ceil(ms / 60000), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
+  return d ? d + ' д ' + h + ' ч' : h ? h + ' ч ' + m % 60 + ' мин' : m + ' мин';
+}
+let shopTimer = 0;
+function renderShop() {
+  showCoins();
+  const list = CL5.SHOP.filter(offerLive);
+  $('noOffers').classList.toggle('hidden', list.length > 0);
+  $('offers').replaceChildren(...list.map(o => {
+    const got = bought.includes(o.id) || (o.fighter === 'colette' && hasColette);
+    const card = document.createElement('div');
+    card.className = 'offer ' + (o.fighter ? 'super' : 'gold') + (got ? ' sold' : '');
+    const add = (tag, cls, text) => { const el = document.createElement(tag); el.className = cls; el.textContent = text || ''; card.append(el); return el; };
+    add('span', 'timer', '⏱ ' + timeLeft(o.until - Date.now()));
+    add('b', '', o.fighter ? FIGHTERS[o.fighter].name : o.coins + ' МОНЕТ');
+    if (o.fighter) picture(add('span', 'pic'), FIGHTERS[o.fighter]);
+    else { const heap = add('span', 'heap'); for (let i = 0; i < 3; i++) heap.append(Object.assign(document.createElement('i'), { className: 'coin' })); }
+    const btn = add('button', 'buy');
+    btn.dataset.id = o.id;
+    if (got) { btn.textContent = '✔ Куплено'; btn.disabled = true; return card; }
+    btn.append(Object.assign(document.createElement('i'), { className: 'gemIcon' }), String(o.price));
+    btn.onclick = () => openOffer(o); // цена открывает окно акции, покупка — там
+    return card;
+  }));
+}
+function openOffer(o) {
+  const f = o.fighter && FIGHTERS[o.fighter];
+  $('offerWindow').className = 'window ' + (f ? 'super' : 'gold');
+  if (f) picture($('offerPic'), f);
+  else {
+    const heap = document.createElement('span');
+    heap.className = 'heap';
+    for (let i = 0; i < 3; i++) heap.append(Object.assign(document.createElement('i'), { className: 'coin' }));
+    $('offerPic').replaceChildren(heap);
+  }
+  $('offerName').textContent = f ? f.name : o.coins + ' МОНЕТ';
+  $('offerRarity').classList.toggle('hidden', !f);
+  if (f) { showRarity($('offerRarity'), f); }
+  $('offerText').textContent = f ? f.text : o.coins + ' монет сразу попадут на твой счёт.';
+  $('offerTime').textContent = '⏱ Акция пропадёт через ' + timeLeft(o.until - Date.now());
+  $('offerPrice').textContent = o.price;
+  $('offerBuy').onclick = () => buy(o);
+  $('offerModal').classList.remove('hidden');
+}
+const closeOffer = () => $('offerModal').classList.add('hidden');
+$('offerClose').onclick = closeOffer;
+$('offerModal').onclick = e => { if (e.target === $('offerModal')) closeOffer(); };
+function buy(o) {
+  if (!offerLive(o) || bought.includes(o.id)) { closeOffer(); return renderShop(); }
+  if (gems < o.price) return toast('Не хватает кристаллов: ' + gems + ' из ' + o.price);
+  closeOffer();
+  gems -= o.price;
+  bought.push(o.id);
+  store.set('cl5_gems', gems);
+  store.set('cl5_bought', JSON.stringify(bought));
+  if (o.coins) {
+    coins += o.coins;
+    store.set('cl5_coins', coins);
+    toast('+' + o.coins + ' монет');
+    return renderShop();
+  }
+  hasColette = true;
+  store.set('cl5_colette', '1');
+  unlockBack = openShop;
+  showUnlock(o.fighter);
+}
+function openShop() {
+  closeOffer();
+  renderShop();
+  show('shop');
+  clearInterval(shopTimer);
+  shopTimer = setInterval(() => {
+    if ($('shop').classList.contains('hidden')) clearInterval(shopTimer);
+    else renderShop();
+  }, 30000);
+}
+$('openShop').onclick = openShop;
+
+/* ---------- Ящики ---------- */
+let tickets = parseInt(store.get('cl5_tickets'), 10) || 0;
+let opening = false;
+const between = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
+// что лежит в ящике: очень редко Колетт, иначе кристаллы или монеты
+function rollBox() {
+  if (!hasColette && Math.random() < CL5.BOX.colette) return { colette: true };
+  return Math.random() < CL5.BOX.gemsShare ? { gems: between(CL5.BOX.gems) } : { coins: between(CL5.BOX.coins) };
+}
+// ящик в углу меню: билеты 0/5, при 5/5 можно открыть
+function renderBoxButton() {
+  const full = tickets >= CL5.BOX.price;
+  $('boxCount').textContent = Math.min(tickets, CL5.BOX.price) + '/' + CL5.BOX.price;
+  $('openBoxes').classList.toggle('ready', full);
+}
+let boxDone = false; // приз уже показан — следующее нажатие возвращает в меню
+$('openBoxes').onclick = () => {
+  if (tickets < CL5.BOX.price) return toast('Билет дают за 1–3 место');
+  opening = boxDone = false;
+  $('boxArt').className = 'bigBox';
+  $('boxPrize').replaceChildren();
+  show('boxes');
+};
+$('boxTap').onclick = () => {
+  if (boxDone) return openMenu();
+  if (opening || tickets < CL5.BOX.price) return;
+  opening = true;
+  const prize = rollBox();
+  // сразу сохраняем, чтобы награда не пропала, если закрыть игру
+  tickets -= CL5.BOX.price;
+  store.set('cl5_tickets', tickets);
+  if (prize.coins) { coins += prize.coins; store.set('cl5_coins', coins); }
+  if (prize.gems) { gems += prize.gems; store.set('cl5_gems', gems); }
+  if (prize.colette) { hasColette = true; store.set('cl5_colette', '1'); }
+  $('boxArt').className = 'bigBox shake';
+  setTimeout(() => {
+    opening = false;
+    boxDone = true;
+    if (prize.colette) { unlockBack = openMenu; return showUnlock('colette'); }
+    $('boxArt').className = 'bigBox open';
+    const icon = Object.assign(document.createElement('i'), { className: prize.coins ? 'coin' : 'gemIcon' });
+    $('boxPrize').replaceChildren(icon, prize.coins ? '+' + prize.coins + ' монет' : '+' + prize.gems + gemWord(prize.gems));
+  }, 900);
+};
+$('shopBack').onclick = openMenu;
 $('openFighters').onclick = () => { refreshCards(); closeModal(); show('fighters'); };
 $('fightersBack').onclick = openMenu;
 
@@ -475,6 +627,8 @@ function endBattle(m) {
   else others.clear(); // победа — на карте никого не остаётся
   bullets = [];
   addTrophies(m.delta); // сразу сохраняем, даже если игру закроют
+  const gotTicket = m.place <= CL5.BOX.winPlace;
+  if (gotTicket) { tickets++; store.set('cl5_tickets', tickets); }
   releaseAll();
   // 1 место — победа, 2–5 — победный проигрыш, 6–10 — поражение
   const kind = m.place === 1 ? 'win' : m.place <= 5 ? 'good' : 'lose';
@@ -495,6 +649,7 @@ function endBattle(m) {
     $('result').classList.add(kind);
     $('resultPlace').textContent = m.place + ' место';
     $('resultDelta').textContent = (m.delta > 0 ? '+' : '') + m.delta;
+    $('resultTicket').classList.toggle('hidden', !gotTicket);
     show('result');
     setSound(m.delta > 0 ? 'win_trophy' : 'lose_trophy');
   }, bannerMs);

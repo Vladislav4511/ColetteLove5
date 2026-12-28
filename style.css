@@ -103,7 +103,7 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 .pic img{width:100%;height:100%;object-fit:contain}
 .locked .pic img,#mPic.locked img{filter:grayscale(1) brightness(.55)}
 .unknown{font-size:72px;font-weight:900;color:#ffffff55;font-style:normal}
-#modal{position:fixed;inset:0;z-index:10;background:#000a;display:flex;align-items:center;justify-content:center;padding:14px;animation:in .25s}
+#modal,#offerModal{position:fixed;inset:0;z-index:10;background:#000a;display:flex;align-items:center;justify-content:center;padding:14px;animation:in .25s}
 .window{position:relative;display:flex;gap:18px;width:min(640px,100%);height:min(330px,100%);padding:18px;
   background:#0f4a2d;border:4px solid #fff;border-radius:34px 10px}
 .window .pic{width:38%;min-height:0;flex:none}
@@ -112,7 +112,7 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 .info p{font-size:clamp(14px,4.2vh,18px);line-height:1.4}
 .info .white{align-self:flex-start;flex:none}
 .info .white:disabled{background:#8fa39a;cursor:default;scale:1}
-#close{position:absolute;top:8px;right:10px;width:38px;height:38px;border-radius:50% 50% 50% 8px;background:#ff5c93;font-weight:900}
+#close,#offerClose{position:absolute;top:8px;right:10px;width:38px;height:38px;border-radius:50% 50% 50% 8px;background:#ff5c93;font-weight:900}
 
 /* Профиль и трофеи */
 #profile{position:absolute;display:flex;gap:8px;top:calc(12px + env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left))}
@@ -151,7 +151,9 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 #toast{position:fixed;z-index:15;left:50%;translate:-50% 0;top:14px;background:#04150dee;padding:10px 18px;border-radius:6px 16px;font-size:15px;white-space:nowrap}
 
 /* Монеты */
-.coins{position:absolute;right:max(12px,env(safe-area-inset-right))}
+.wallet{position:absolute!important;display:flex;gap:8px;top:calc(12px + env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right))}
+.wallet .chip{position:static}
+.gemIcon{width:22px;height:22px;flex:none;background:linear-gradient(135deg,#9ff6ff,#29c5ff 50%,#1467e0);clip-path:polygon(25% 0,75% 0,100% 35%,50% 100%,0 35%)}
 .coin{width:24px;height:24px;flex:none;border-radius:50%;background:#ffd23f;border:3px solid #c98a00;box-shadow:inset 0 0 0 3px #ffe98a}
 /* Дорога наград */
 #road{justify-content:flex-start;padding-top:calc(16px + env(safe-area-inset-top));gap:1vh}
@@ -161,7 +163,7 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 .road{position:relative;width:max-content}
 .line{position:absolute;left:0;right:0;top:52px;height:16px;border-radius:10px;background:#04150d;padding:3px}
 .line i{display:block;height:100%;width:0;border-radius:8px;background:linear-gradient(#ffe27a,#ffb81f)}
-#gifts{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:140px}
+#gifts{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:128px}
 .gift{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;color:#fff;font-weight:900}
 .gift .box{position:relative;width:64px;height:54px;margin:34px 0 8px;border-radius:8px 8px 14px 14px;background:#ff5c93;border:4px solid #fff}
 .gift .box::before{content:"";position:absolute;left:-9px;right:-9px;top:-14px;height:16px;border-radius:6px;background:#ff5c93;border:4px solid #fff}
@@ -172,6 +174,10 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 .gift.ready .box{animation:pulse .9s ease-in-out infinite}
 .gift.ready small{color:#ffd23f}
 .gift.claimed .box{opacity:.45}
+/* кристаллы вместо коробки */
+.gift.crystal .box{width:66px;height:68px;margin:20px 0 8px;border:0;border-radius:0;
+  background:linear-gradient(135deg,#d6fbff,#29c5ff 45%,#1467e0);clip-path:polygon(25% 0,75% 0,100% 35%,50% 100%,0 35%)}
+.gift.crystal .box::before,.gift.crystal .box::after{display:none}
 
 /* Перед боем: загрузка и участники */
 #introLoad,#introList{display:flex;flex-direction:column;align-items:center;gap:3vh;width:100%}
@@ -197,8 +203,72 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 .rarity{align-self:flex-start;font-size:13px;font-weight:900;font-style:normal;padding:2px 10px;border-radius:4px 10px;white-space:nowrap;border:2px solid #04150d}
 .rarity.common{background:#dfe8e3;color:#0d3b26}
 .rarity.super{background:linear-gradient(90deg,#ff5c93,#ffb81f,#4fd96b,#2f8cff,#a45cff);color:#fff;text-shadow:0 1px 2px #000,0 0 2px #000}
-.card .rarity{align-self:center;font-size:clamp(9px,1.4vw,12px);padding:2px 6px}
 .card[data-id=colette] img,.ico.colette{background:linear-gradient(#8fe9ff,#2f8cff)}
+
+/* Окошко бойца по редкости: обычные серые, сверхъестественный радужный */
+.card.common,.card.common.locked{background:linear-gradient(#8d9691,#4a514e);border-color:#dfe4e1}
+.card.super,.card.super.locked,.window.super{border-color:transparent;
+  background:linear-gradient(#0000,#0003) padding-box,linear-gradient(135deg,#ff4f6d,#ffb81f,#ffe93f,#4fd96b,#2fc8ff,#6a6cff,#d45cff) border-box,linear-gradient(135deg,#ff4f6d,#ffb81f,#ffe93f,#4fd96b,#2fc8ff,#6a6cff,#d45cff) padding-box}
+.card b,.card small{text-shadow:0 2px 0 #04150d,0 0 4px #04150d}
+.window.common{background:linear-gradient(#6d7672,#3b423f);border-color:#dfe4e1}
+.window.super{background:linear-gradient(#0009,#000b) padding-box,linear-gradient(135deg,#ff4f6d,#ffb81f,#ffe93f,#4fd96b,#2fc8ff,#6a6cff,#d45cff) border-box,linear-gradient(135deg,#ff4f6d,#ffb81f,#ffe93f,#4fd96b,#2fc8ff,#6a6cff,#d45cff) padding-box;border-width:6px}
+
+/* Магазин над бойцами */
+#openFighters{top:calc(50% + 48px)}
+#openShop{top:calc(50% - 48px);font-size:14px}
+
+/* Экран магазина */
+#shop{justify-content:flex-start;padding-top:calc(16px + env(safe-area-inset-top));gap:2vh}
+#shopBack{left:max(12px,env(safe-area-inset-left))}
+#offers{display:flex;gap:4vw;margin:auto 0}
+.offer{display:flex;flex-direction:column;align-items:center;gap:6px;width:clamp(170px,30vw,260px);height:min(72vh,330px);
+  padding:10px;border:4px solid #fff;border-radius:26px 8px}
+.offer.super{border-color:transparent;background:linear-gradient(#0000,#0004) padding-box,linear-gradient(135deg,#ff4f6d,#ffb81f,#ffe93f,#4fd96b,#2fc8ff,#6a6cff,#d45cff) border-box,linear-gradient(135deg,#ff4f6d,#ffb81f,#ffe93f,#4fd96b,#2fc8ff,#6a6cff,#d45cff) padding-box}
+.offer.gold{background:linear-gradient(#e0a21c,#8a5a06)}
+.offer b{font-size:22px;font-style:italic;text-shadow:0 3px 0 #04150d}
+.timer{font-size:13px;font-weight:900;background:#c4202f;padding:3px 10px;border-radius:4px 10px}
+.offer .pic,.heap{flex:1;min-height:0;width:100%}
+.heap{display:flex;align-items:center;justify-content:center}
+.heap .coin{width:64px;height:64px;border-width:6px;margin:0 -10px}
+.heap .coin:nth-child(2){translate:0 -18px;position:relative;z-index:1}
+.buy{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;font-size:22px;font-weight:900;
+  background:#2fbf5b;border-radius:14px 5px;box-shadow:0 5px 0 #04150d;text-shadow:0 2px 0 #04150d}
+.buy:active{scale:.95}
+.buy:disabled{background:#6d7672;cursor:default;scale:1}
+#noOffers{margin:auto 0;font-size:20px;font-weight:900}
+
+/* Окно акции */
+#shop>#offerModal{position:fixed}
+.window.gold{background:linear-gradient(#b07d12,#5c3c04)}
+#offerWindow .info{gap:1.6vh}
+.info .timer{align-self:flex-start}
+.info .buy{flex:none;width:auto;align-self:flex-start;padding:0 22px}
+#offerPic .heap{display:flex;width:100%;height:100%}
+
+/* Ящики */
+#openBoxes{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));width:84px;
+  display:flex;flex-direction:column;align-items:center;gap:2px;background:none;color:#fff;font-size:18px;font-weight:900;text-shadow:0 2px 0 #04150d}
+#openBoxes:active{scale:.95}
+#openBoxes .bigBox{display:block;margin:0;zoom:.5}
+#openBoxes:not(.ready) .bigBox{filter:grayscale(1) brightness(.75)}
+#openBoxes.ready{color:#ffd23f}
+#openBoxes.ready .bigBox{animation:pulse .9s ease-in-out infinite}
+#boxes{padding:0;background:radial-gradient(circle at 50% 50%,#4fd96b,#1c8a4a 45%,#0b4527)}
+#boxTap{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5vh;background:none}
+#boxArt{display:block;margin:30px 0 0;zoom:1.5}
+.bigBox{position:relative;flex:none;width:110px;height:78px;margin:auto 0 0;border:5px solid #fff;border-radius:10px 10px 20px 20px;background:#ff5c93}
+.bigBox::before{content:"";position:absolute;left:-14px;right:-14px;top:-24px;height:26px;border:5px solid #fff;border-radius:8px;background:#ff5c93;transition:translate .25s,rotate .25s}
+.bigBox::after{content:"";position:absolute;left:50%;top:-20px;bottom:0;width:20px;translate:-50% 0;background:#ffd23f}
+.bigBox.shake{animation:shake .15s linear infinite}
+@keyframes shake{25%{rotate:-7deg}75%{rotate:7deg}}
+.bigBox.open::before{translate:30px -26px;rotate:18deg}
+.bigBox.open::after{top:0}
+#boxPrize{display:flex;align-items:center;justify-content:center;gap:12px;min-height:44px;font-size:36px;font-weight:900;color:#fff;text-shadow:0 3px 0 #04150d}
+#boxPrize .gemIcon{width:36px;height:36px}
+#boxPrize .coin{width:36px;height:36px}
+.tickets{display:flex;align-items:center;gap:8px;margin:0;font-size:18px;font-weight:900}
+.ticket{display:inline-block;width:34px;height:21px;background:#fff;border-radius:4px;
+  mask:radial-gradient(circle at 0 50%,#0000 5px,#000 5.5px) left/51% 100% no-repeat,radial-gradient(circle at 100% 50%,#0000 5px,#000 5.5px) right/51% 100% no-repeat}
 
 /* Новый боец */
 #unlock{flex-direction:row;gap:4vw;overflow:hidden;background:radial-gradient(circle at 28% 50%,#3fae72,#0f4229 55%,#06190f)}
