@@ -13,8 +13,8 @@ const mid = c => c * T + T / 2;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(v => v[1]);
 
-// кем играют боты (Колетт пока только у них)
-const botKind = () => ['shelly', 'shelly', 'squeak', 'colette'][Math.random() * 4 | 0];
+// кем играют боты
+const botKind = () => ['shelly', 'shelly', 'squeak', 'miko', 'colette'][Math.random() * 5 | 0];
 
 function fighter(name, client, kind = 'shelly') {
   const hp = G.KINDS[kind].hp;
@@ -66,17 +66,42 @@ class Room {
     return f;
   }
 
-  shoot(f, a, seen) {
-    if (!f.alive || f.cool > (f.bot ? 0 : 0.6) || !Number.isFinite(a)) return;
+  shoot(f, a, seen, to) {
+    if (!f.alive || f.jump || f.cool > (f.bot ? 0 : 0.6) || !Number.isFinite(a)) return;
     f.calm = f.heal = 0; // атаковал — лечение сбивается
     // игроку складываем перезарядку: из-за рывков сети выстрелы не должны пропадать
     f.cool = f.bot ? G.KINDS[f.kind].cooldown + 0.5 + Math.random() * 0.9 : f.cool + G.KINDS[f.kind].cooldown;
     if (Math.abs(Math.cos(a)) > 0.15) f.face = Math.sign(Math.cos(a));
     // задержка сети: проверяем попадание там, где враг был на экране стрелка
     const lag = !f.bot && Number.isFinite(seen) ? Math.max(0, Math.min(0.5, this.time - seen + 0.07)) : 0;
+    const k = G.KINDS[f.kind];
+    if (k.jump) { // прыжок: место приземления от игрока проверяем
+      const ok = to && Number.isFinite(to.x) && Number.isFinite(to.y) && dist(f, to) <= k.range + 60 && !G.blocked(to.x, to.y);
+      const end = ok ? to : G.jumpTarget(f.x, f.y, a, k.range);
+      f.jump = { x0: f.x, y0: f.y, x1: end.x, y1: end.y, t: 0, lag };
+      this.broadcast({ t: 'jump', id: f.id, x0: Math.round(f.x), y0: Math.round(f.y), x1: Math.round(end.x), y1: Math.round(end.y) });
+      return;
+    }
     const shot = { owner: f, lag, hit: new Set() }; // один выстрел бьёт каждого не больше раза
     for (const p of G.pellets(f.x, f.y, a, f.kind)) this.bullets.push(Object.assign(p, { shot }));
     this.broadcast({ t: 'shot', id: f.id, x: Math.round(f.x), y: Math.round(f.y), a });
+  }
+
+  hurt(v, d, owner) {
+    v.hp -= d;
+    v.calm = v.heal = 0; // получил урон — тоже
+    this.broadcast({ t: 'hit', id: v.id, d });
+    if (v.hp <= 0) this.kill(v, owner);
+  }
+  // приземление: урон всем рядом, кто сам не в воздухе
+  land(f) {
+    const { x1, y1, lag } = f.jump, k = G.KINDS[f.kind];
+    f.jump = null;
+    f.x = x1; f.y = y1;
+    for (const v of this.alive()) {
+      if (v === f || v.jump) continue;
+      if (dist(lag ? this.posAt(v, this.time - lag) : v, f) <= k.splash) this.hurt(v, k.damage + f.power, f);
+    }
   }
 
   kill(victim, killer) {
@@ -121,7 +146,14 @@ class Room {
     for (const f of this.alive()) {
       f.cool = Math.max(0, f.cool - dt);
       f.budget = Math.min(260, f.budget + G.SPEED * 1.25 * dt);
-      if (f.bot) this.think(f, dt);
+      if (!f.alive) continue;
+      if (f.jump) {
+        const j = f.jump;
+        j.t += dt;
+        const q = Math.min(1, j.t / G.KINDS[f.kind].jump);
+        f.x = j.x0 + (j.x1 - j.x0) * q; f.y = j.y0 + (j.y1 - j.y0) * q; f.moving = false;
+        if (q >= 1) this.land(f);
+      } else if (f.bot) this.think(f, dt);
       f.calm += dt;
       if (f.calm >= G.CALM && f.hp < f.max) {
         f.heal += dt;
@@ -130,22 +162,19 @@ class Room {
     }
     this.bullets = this.bullets.filter(b => G.fly(b, dt, p => {
       const v = this.fighters.find(f => {
-        if (!f.alive || f === b.shot.owner) return false;
+        if (!f.alive || f.jump || f === b.shot.owner) return false; // в полёте пули проходят насквозь
         const at = b.shot.lag ? this.posAt(f, this.time - b.shot.lag) : f;
         return G.hits(p, at.x, at.y);
       });
       if (!v) return false;
       if (!b.shot.hit.has(v)) {
         b.shot.hit.add(v);
-        const d = G.damage(p) + b.shot.owner.power;
-        v.hp -= d;
-        v.calm = v.heal = 0; // получил урон — тоже
-        this.broadcast({ t: 'hit', id: v.id, d });
-        if (v.hp <= 0) this.kill(v, b.shot.owner);
+        this.hurt(v, G.damage(p) + b.shot.owner.power, b.shot.owner);
       }
       return true;
     }));
     for (const f of this.alive()) {
+      if (f.jump) continue;
       const i = this.jars.findIndex(j => dist(j, f) < 42);
       if (i >= 0) { this.jars.splice(i, 1); f.power++; f.max++; f.hp++; }
     }
@@ -169,7 +198,11 @@ class Room {
     const enemies = this.alive().filter(o => o !== f);
     const near = list => list.slice().sort((a, b) => dist(a, f) - dist(b, f))[0];
     const enemy = near(enemies.filter(o => this.sees(f, o)));
-    if (enemy && f.cool <= 0 && dist(f, enemy) < G.KINDS[f.kind].range * 0.85 && this.clearShot(f, enemy))
+    const k = G.KINDS[f.kind];
+    if (enemy && f.cool <= 0 && k.jump && dist(f, enemy) < k.range + 30) { // Мико прыгает и через стены
+      const a = Math.atan2(enemy.y - f.y, enemy.x - f.x) + (Math.random() - 0.5) * 0.25;
+      this.shoot(f, a, undefined, G.jumpTarget(f.x, f.y, a, Math.min(dist(f, enemy), k.range)));
+    } else if (enemy && f.cool <= 0 && !k.jump && dist(f, enemy) < k.range * 0.85 && this.clearShot(f, enemy))
       this.shoot(f, Math.atan2(enemy.y - f.y, enemy.x - f.x) + (Math.random() - 0.5) * 0.4);
 
     f.think -= dt;
@@ -226,7 +259,7 @@ function message(client, m) {
     let room = [...rooms].find(r => r.state === 'lobby' && r.fighters.length < PLAYERS);
     if (!room) room = new Room();
     client.room = room;
-    client.fighter = fighter(String(m.name || '').trim().slice(0, 14) || 'Боец', client, ['squeak', 'colette'].includes(m.kind) ? m.kind : 'shelly');
+    client.fighter = fighter(String(m.name || '').trim().slice(0, 14) || 'Боец', client, ['squeak', 'miko', 'colette'].includes(m.kind) ? m.kind : 'shelly');
     room.fighters.push(client.fighter);
     room.lobbyInfo();
     if (room.fighters.length >= PLAYERS) room.intro();
@@ -234,8 +267,8 @@ function message(client, m) {
   }
   const room = client.room, f = client.fighter;
   if (!room || !f || room.state !== 'play') return;
-  if (m.t === 'shoot') room.shoot(f, m.a, m.s);
-  if (m.t === 'move' && f.alive && Number.isFinite(m.x) && Number.isFinite(m.y)) {
+  if (m.t === 'shoot') room.shoot(f, m.a, m.s, { x: m.tx, y: m.ty });
+  if (m.t === 'move' && f.alive && !f.jump && Number.isFinite(m.x) && Number.isFinite(m.y)) {
     const d = Math.hypot(m.x - f.x, m.y - f.y);
     if (d > f.budget || G.blocked(m.x, m.y)) return client.send({ t: 'pos', x: f.x, y: f.y });
     f.budget -= d;

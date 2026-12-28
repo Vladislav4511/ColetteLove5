@@ -38,10 +38,12 @@
 
   // Бойцы: здоровье, урон, перезарядка и вид выстрела
   const KINDS = {
-    shelly: { hp: 15, damage: 2, cooldown: 0.8, speed: 700, range: T * 5, hit: 30, spread: [-0.26, -0.13, 0, 0.13, 0.26] },
-    squeak: { hp: 20, damage: 3, cooldown: 1.2, speed: 900, range: T * 5, hit: 36, spread: [0] }, // сгусток слизи
+    shelly: { hp: 15, damage: 2, cooldown: 1, speed: 700, range: T * 5, hit: 30, spread: [-0.26, -0.13, 0, 0.13, 0.26] },
+    squeak: { hp: 20, damage: 3, cooldown: 3, speed: 900, range: T * 5, hit: 36, spread: [0] }, // сгусток слизи
     // сердечко: урон растёт с расстоянием — вблизи 1, на краю дальности 4
-    colette: { hp: 15, damage: 1, far: 4, cooldown: 1, speed: 750, range: T * 5, hit: 34, spread: [0] }
+    colette: { hp: 15, damage: 1, far: 4, cooldown: 1, speed: 750, range: T * 5, hit: 34, spread: [0] },
+    // Мико не стреляет, а прыгает: jump — сколько секунд летит, splash — кого задевает при приземлении
+    miko: { hp: 17, damage: 2, cooldown: 1.2, range: T * 3, jump: 0.5, splash: 64, spread: [] }
   };
   const pellets = (x, y, a, kind) => {
     const k = KINDS[kind];
@@ -52,6 +54,14 @@
     const k = KINDS[p.kind];
     return k.far ? k.damage + Math.round((k.far - k.damage) * Math.max(0, Math.min(1, 1 - p.left / k.range))) : k.damage;
   };
+  // куда приземлится прыжок: самое дальнее свободное место по направлению, не дальше dist
+  function jumpTarget(x, y, a, dist) {
+    for (let d = dist; d > 0; d -= 8) {
+      const tx = x + Math.cos(a) * d, ty = y + Math.sin(a) * d;
+      if (!blocked(tx, ty)) return { x: tx, y: ty };
+    }
+    return { x, y };
+  }
   // задела ли пуля бойца: тело выше, чем шире, поэтому зона вытянута вверх
   const hits = (p, x, y) => Math.hypot(p.x - x, (p.y - (y - 8)) * 0.7) < p.hit;
   // двигает пулю; false — пуля кончилась. onStep может вернуть true (попала в бойца)
@@ -66,7 +76,7 @@
   }
 
   const api = {
-    MAP, W, H, T, R, solid, stopsShot, isBush, inBush, blocked, KINDS, pellets, fly, hits, damage,
+    MAP, W, H, T, R, solid, stopsShot, isBush, inBush, blocked, KINDS, pellets, fly, hits, damage, jumpTarget,
     SPEED: 170,
     CALM: 4, HEAL: 0.8, // после 4 с без боя: +1 HP каждые 0,8 с
     REVEAL: T * 2.5,
@@ -86,10 +96,12 @@
     // магазин: акции заканчиваются 1 января 2027 в 07:30 по Омску (01:30 UTC)
     SHOP: [
       { id: 'colette', fighter: 'colette', price: 120, until: Date.UTC(2027, 0, 1, 1, 30) },
-      { id: 'coins140', coins: 140, price: 7, until: Date.UTC(2027, 0, 1, 1, 30) }
+      { id: 'coins140', coins: 140, price: 7, until: Date.UTC(2027, 0, 1, 1, 30) },
+      // 29 декабря 2026 в 09:00 по Омску (03:00 UTC)
+      { id: 'box1', box: true, price: 10, until: Date.UTC(2026, 11, 29, 3, 0) }
     ],
     // ящик: стоит 5 билетов, внутри что-то одно; билет дают за 1–3 место
-    BOX: { price: 5, winPlace: 3, colette: 0.01, gemsShare: 0.35, coins: [5, 200], gems: [1, 4] },
+    BOX: { price: 5, winPlace: 3, colette: 0.02, miko: 0.1, gemsShare: 0.35, coins: [5, 200], gems: [1, 4] },
     PLACE_TROPHIES: { 1: 10, 2: 8, 3: 6, 4: 4, 5: 2, 6: 0, 7: -2, 8: -4, 9: -6, 10: -8 },
     // 10 мест появления (клетки)
     SPAWNS: [[9, 8], [50, 31], [50, 8], [9, 31], [29, 2], [30, 37], [7, 20], [52, 19], [26, 11], [33, 28]]

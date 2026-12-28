@@ -91,8 +91,8 @@ canvas{display:block;width:100%;height:100%}
 .sideBtn:active{scale:.94}
 h2{font-size:30px;font-style:italic;letter-spacing:2px}
 #fightersBack{left:max(12px,env(safe-area-inset-left))}
-.cards{display:flex;gap:4vw;justify-content:center}
-.card{display:flex;flex-direction:column;align-items:center;gap:4px;width:clamp(140px,24vw,220px);height:min(64vh,320px);
+.cards{display:flex;gap:2vw;justify-content:center}
+.card{display:flex;flex-direction:column;align-items:center;gap:4px;width:clamp(120px,22vw,210px);height:min(64vh,320px);
   padding:12px;background:linear-gradient(#2c8a5a,#0f4a2d);border:4px solid #fff;border-radius:26px 8px}
 .card:active{scale:.96}
 .card .pic{flex:1;min-height:0;width:100%}
@@ -205,6 +205,9 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 .rarity.super{background:linear-gradient(90deg,#ff5c93,#ffb81f,#4fd96b,#2f8cff,#a45cff);color:#fff;text-shadow:0 1px 2px #000,0 0 2px #000}
 .card[data-id=colette] img,.ico.colette{background:linear-gradient(#8fe9ff,#2f8cff)}
 
+.card[data-id=miko] img,.ico.miko{background:linear-gradient(#ffc36b,#ef7d1a)}
+.heap .bigBox{margin:14px 0 0}
+
 /* Окошко бойца по редкости: обычные серые, сверхъестественный радужный */
 .card.common,.card.common.locked{background:linear-gradient(#8d9691,#4a514e);border-color:#dfe4e1}
 .card.super,.card.super.locked,.window.super{border-color:transparent;
@@ -221,7 +224,7 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 #shop{justify-content:flex-start;padding-top:calc(16px + env(safe-area-inset-top));gap:2vh}
 #shopBack{left:max(12px,env(safe-area-inset-left))}
 #offers{display:flex;gap:4vw;margin:auto 0}
-.offer{display:flex;flex-direction:column;align-items:center;gap:6px;width:clamp(170px,30vw,260px);height:min(72vh,330px);
+.offer{display:flex;flex-direction:column;align-items:center;gap:6px;width:clamp(160px,28vw,260px);height:min(72vh,330px);
   padding:10px;border:4px solid #fff;border-radius:26px 8px}
 .offer.super{border-color:transparent;background:linear-gradient(#0000,#0004) padding-box,linear-gradient(135deg,#ff4f6d,#ffb81f,#ffe93f,#4fd96b,#2fc8ff,#6a6cff,#d45cff) border-box,linear-gradient(135deg,#ff4f6d,#ffb81f,#ffe93f,#4fd96b,#2fc8ff,#6a6cff,#d45cff) padding-box}
 .offer.gold{background:linear-gradient(#e0a21c,#8a5a06)}

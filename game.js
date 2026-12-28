@@ -82,7 +82,7 @@ function loadSprite(kind, size) {
     img.src = kind + '.png';
   });
 }
-const spritesReady = Promise.all([loadSprite('shelly', 100), loadSprite('squeak', 92), loadSprite('colette', 100)]);
+const spritesReady = Promise.all([loadSprite('shelly', 100), loadSprite('squeak', 92), loadSprite('colette', 100), loadSprite('miko', 96)]);
 
 /* ---------- Экраны и трофеи ---------- */
 const { MAP, W, H, T, R, inBush, isBush, blocked } = CL5;
@@ -157,9 +157,14 @@ const FIGHTERS = {
     name: 'СКВИК', image: 'squeak.png', icon: 'icon_squeak.png', rarity: 'Обычная', tier: 'common', get locked() { return !claimed.includes(30); },
     text: 'Сквик — инопланетное существо, созданное из слюней. Он обожает веселиться и играть!'
   },
+  miko: {
+    name: 'МИКО', image: 'miko.png', icon: 'icon_miko.png', rarity: 'Обычная', tier: 'common', box: true, get locked() { return !hasMiko; },
+    text: 'Мико работает звукооператором, но его легко принять за знаменитость, учитывая, сколько он хвастается. У него крутой нрав, а вот чувства юмора нет, так что лучше не шути с ним!'
+  },
   colette: {
     name: 'КОЛЕТТ', image: 'colette.png', icon: 'icon_colette.png', rarity: 'Сверхъестественная', tier: 'super', get locked() { return !hasColette; },
-    text: 'Колетт — большая фанатка с острой улыбкой. Атакует сердечками: чем дальше цель, тем сильнее удар.'
+    box: true,
+    text: 'У Колетт есть плакаты и фигурки всех бойцов Brawl Stars. Можно ли назвать её одержимой фанаткой? Да. Но окончательно ли она сошла с ума? Тоже да.'
   }
 };
 function showRarity(el, f) {
@@ -172,8 +177,9 @@ let claimed = [];
 try { claimed = JSON.parse(store.get('cl5_claimed')) || []; } catch {}
 if (!Array.isArray(claimed)) claimed = [];
 let hasColette = store.get('cl5_colette') === '1';
+let hasMiko = store.get('cl5_miko') === '1';
 const saved = store.get('cl5_fighter');
-let selected = (saved === 'squeak' && claimed.includes(30)) || (saved === 'colette' && hasColette) ? saved : 'shelly';
+let selected = (saved === 'squeak' && claimed.includes(30)) || (saved === 'colette' && hasColette) || (saved === 'miko' && hasMiko) ? saved : 'shelly';
 // кристаллы: сколько всего и сколько выпало в каждом забранном подарке
 // один раз обнуляем кристаллы всем: у подарков на дороге новые места
 if (store.get('cl5_gemreset') !== '1') {
@@ -286,7 +292,7 @@ for (const card of document.querySelectorAll('.card')) {
     $('mPic').classList.toggle('locked', f.locked);
     picture($('mPic'), f);
     $('choose').disabled = f.locked;
-    $('choose').textContent = f.locked ? ($('mName').textContent === FIGHTERS.colette.name ? '🎁 Можно выбить из ящика' : '🔒 Закрыт') : 'Выбрать';
+    $('choose').textContent = f.locked ? (f.box ? '🎁 Можно выбить из ящика' : '🔒 Закрыт') : 'Выбрать';
     $('modal').classList.remove('hidden');
   };
 }
@@ -312,20 +318,20 @@ function timeLeft(ms) {
 let shopTimer = 0;
 function renderShop() {
   showCoins();
-  const list = CL5.SHOP.filter(offerLive);
+  // купленная акция (и боец, который у тебя уже есть) пропадает из магазина
+  const list = CL5.SHOP.filter(o => offerLive(o) && !bought.includes(o.id) && !(o.fighter === 'colette' && hasColette));
   $('noOffers').classList.toggle('hidden', list.length > 0);
   $('offers').replaceChildren(...list.map(o => {
-    const got = bought.includes(o.id) || (o.fighter === 'colette' && hasColette);
     const card = document.createElement('div');
-    card.className = 'offer ' + (o.fighter ? 'super' : 'gold') + (got ? ' sold' : '');
+    card.className = 'offer ' + (o.fighter ? 'super' : 'gold');
     const add = (tag, cls, text) => { const el = document.createElement(tag); el.className = cls; el.textContent = text || ''; card.append(el); return el; };
     add('span', 'timer', '⏱ ' + timeLeft(o.until - Date.now()));
-    add('b', '', o.fighter ? FIGHTERS[o.fighter].name : o.coins + ' МОНЕТ');
+    add('b', '', o.box ? 'ЯЩИК' : o.fighter ? FIGHTERS[o.fighter].name : o.coins + ' МОНЕТ');
     if (o.fighter) picture(add('span', 'pic'), FIGHTERS[o.fighter]);
+    else if (o.box) add('span', 'heap').append(Object.assign(document.createElement('i'), { className: 'bigBox' }));
     else { const heap = add('span', 'heap'); for (let i = 0; i < 3; i++) heap.append(Object.assign(document.createElement('i'), { className: 'coin' })); }
     const btn = add('button', 'buy');
     btn.dataset.id = o.id;
-    if (got) { btn.textContent = '✔ Куплено'; btn.disabled = true; return card; }
     btn.append(Object.assign(document.createElement('i'), { className: 'gemIcon' }), String(o.price));
     btn.onclick = () => openOffer(o); // цена открывает окно акции, покупка — там
     return card;
@@ -335,16 +341,20 @@ function openOffer(o) {
   const f = o.fighter && FIGHTERS[o.fighter];
   $('offerWindow').className = 'window ' + (f ? 'super' : 'gold');
   if (f) picture($('offerPic'), f);
-  else {
+  else if (o.box) {
+    const heap = Object.assign(document.createElement('span'), { className: 'heap' });
+    heap.append(Object.assign(document.createElement('i'), { className: 'bigBox' }));
+    $('offerPic').replaceChildren(heap);
+  } else {
     const heap = document.createElement('span');
     heap.className = 'heap';
     for (let i = 0; i < 3; i++) heap.append(Object.assign(document.createElement('i'), { className: 'coin' }));
     $('offerPic').replaceChildren(heap);
   }
-  $('offerName').textContent = f ? f.name : o.coins + ' МОНЕТ';
+  $('offerName').textContent = o.box ? 'ЯЩИК' : f ? f.name : o.coins + ' МОНЕТ';
   $('offerRarity').classList.toggle('hidden', !f);
   if (f) { showRarity($('offerRarity'), f); }
-  $('offerText').textContent = f ? f.text : o.coins + ' монет сразу попадут на твой счёт.';
+  $('offerText').textContent = o.box ? 'Откроется сразу. Внутри монеты или кристаллы, а если повезёт — Мико или Колетт.' : f ? f.text : o.coins + ' монет сразу попадут на твой счёт.';
   $('offerTime').textContent = '⏱ Акция пропадёт через ' + timeLeft(o.until - Date.now());
   $('offerPrice').textContent = o.price;
   $('offerBuy').onclick = () => buy(o);
@@ -361,6 +371,11 @@ function buy(o) {
   bought.push(o.id);
   store.set('cl5_gems', gems);
   store.set('cl5_bought', JSON.stringify(bought));
+  if (o.box) { // купленный ящик запоминаем, пока не открыт
+    freeBoxes++;
+    store.set('cl5_freeboxes', freeBoxes);
+    return showBox();
+  }
   if (o.coins) {
     coins += o.coins;
     store.set('cl5_coins', coins);
@@ -388,41 +403,45 @@ $('openShop').onclick = openShop;
 let tickets = parseInt(store.get('cl5_tickets'), 10) || 0;
 let opening = false;
 const between = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
-// что лежит в ящике: очень редко Колетт, иначе кристаллы или монеты
+// что лежит в ящике: редко новый боец, иначе кристаллы или монеты
 function rollBox() {
-  if (!hasColette && Math.random() < CL5.BOX.colette) return { colette: true };
+  const r = Math.random();
+  if (!hasColette && r < CL5.BOX.colette) return { fighter: 'colette' };
+  if (!hasMiko && r >= CL5.BOX.colette && r < CL5.BOX.colette + CL5.BOX.miko) return { fighter: 'miko' };
   return Math.random() < CL5.BOX.gemsShare ? { gems: between(CL5.BOX.gems) } : { coins: between(CL5.BOX.coins) };
 }
+let freeBoxes = parseInt(store.get('cl5_freeboxes'), 10) || 0; // купленные в магазине
+const canOpen = () => freeBoxes > 0 || tickets >= CL5.BOX.price;
 // ящик в углу меню: билеты 0/5, при 5/5 можно открыть
 function renderBoxButton() {
-  const full = tickets >= CL5.BOX.price;
-  $('boxCount').textContent = Math.min(tickets, CL5.BOX.price) + '/' + CL5.BOX.price;
-  $('openBoxes').classList.toggle('ready', full);
+  $('boxCount').textContent = freeBoxes ? '×' + freeBoxes : Math.min(tickets, CL5.BOX.price) + '/' + CL5.BOX.price;
+  $('openBoxes').classList.toggle('ready', canOpen());
 }
 let boxDone = false; // приз уже показан — следующее нажатие возвращает в меню
-$('openBoxes').onclick = () => {
-  if (tickets < CL5.BOX.price) return toast('Билет дают за 1–3 место');
+function showBox() {
   opening = boxDone = false;
   $('boxArt').className = 'bigBox';
   $('boxPrize').replaceChildren();
   show('boxes');
-};
+}
+$('openBoxes').onclick = () => canOpen() ? showBox() : toast('Билет дают за 1–3 место');
 $('boxTap').onclick = () => {
   if (boxDone) return openMenu();
-  if (opening || tickets < CL5.BOX.price) return;
+  if (opening || !canOpen()) return;
   opening = true;
   const prize = rollBox();
   // сразу сохраняем, чтобы награда не пропала, если закрыть игру
-  tickets -= CL5.BOX.price;
-  store.set('cl5_tickets', tickets);
+  if (freeBoxes) { freeBoxes--; store.set('cl5_freeboxes', freeBoxes); }
+  else { tickets -= CL5.BOX.price; store.set('cl5_tickets', tickets); }
   if (prize.coins) { coins += prize.coins; store.set('cl5_coins', coins); }
   if (prize.gems) { gems += prize.gems; store.set('cl5_gems', gems); }
-  if (prize.colette) { hasColette = true; store.set('cl5_colette', '1'); }
+  if (prize.fighter === 'colette') { hasColette = true; store.set('cl5_colette', '1'); }
+  if (prize.fighter === 'miko') { hasMiko = true; store.set('cl5_miko', '1'); }
   $('boxArt').className = 'bigBox shake';
   setTimeout(() => {
     opening = false;
     boxDone = true;
-    if (prize.colette) { unlockBack = openMenu; return showUnlock('colette'); }
+    if (prize.fighter) { unlockBack = openMenu; return showUnlock(prize.fighter); }
     $('boxArt').className = 'bigBox open';
     const icon = Object.assign(document.createElement('i'), { className: prize.coins ? 'coin' : 'gemIcon' });
     $('boxPrize').replaceChildren(icon, prize.coins ? '+' + prize.coins + ' монет' : '+' + prize.gems + gemWord(prize.gems));
@@ -468,6 +487,7 @@ function findMatch() {
     else if (m.t === 'start') startBattle(m);
     else if (m.t === 'state') applyState(m);
     else if (m.t === 'shot') addShot(m);
+    else if (m.t === 'jump') addJump(m);
     else if (m.t === 'pos') { player.x = m.x; player.y = m.y; }
     else if (m.t === 'hit') onHit(m);
     else if (m.t === 'die') onDie(m);
@@ -530,6 +550,7 @@ function showAlive() {
   $('alive').textContent = 'Осталось: ' + aliveCount;
 }
 function startBattle(m) {
+  player.jump = null; rings = [];
   clearTimeout(introTimer);
   phase = 'play';
   aliveCount = names.size;
@@ -620,6 +641,24 @@ function addShot(m) {
   const p = others.get(m.id);
   if (p && Math.abs(Math.cos(m.a)) > 0.15) p.face = Math.sign(Math.cos(m.a));
 }
+// прыжок Мико
+let rings = []; // круги там, где он приземлился
+function addJump(m) {
+  if (m.id === myId) return; // свой прыжок уже идёт
+  const p = others.get(m.id);
+  if (!p) return;
+  p.jump = { x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1, t0: clock() };
+  if (Math.abs(m.x1 - m.x0) > 5) p.face = Math.sign(m.x1 - m.x0);
+}
+const jumpPart = p => (clock() - p.jump.t0) / CL5.KINDS.miko.jump;
+const lift = p => p.jump ? Math.sin(Math.PI * Math.min(1, jumpPart(p))) * 70 : 0;
+function moveJump(p) {
+  const q = Math.min(1, jumpPart(p)), j = p.jump;
+  p.x = j.x0 + (j.x1 - j.x0) * q; p.y = j.y0 + (j.y1 - j.y0) * q;
+  if (q < 1) return;
+  p.tx = p.x; p.ty = p.y; p.jump = null;
+  rings.push({ x: j.x1, y: j.y1, t0: clock() });
+}
 function addFeed(killer, victim) {
   const li = document.createElement('li');
   const b = text => { const el = document.createElement('b'); el.textContent = text; return el; };
@@ -665,18 +704,20 @@ function endBattle(m) {
 }
 function sync(dt) {
   const k = Math.min(1, dt * 14);
+  if (player.jump) moveJump(player);
   for (const p of others.values()) {
+    if (p.jump) { moveJump(p); continue; }
     p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
     if (p.moving) p.walk += dt * 10;
   }
   bullets = bullets.filter(b => CL5.fly(b, dt, q =>
     [[myId, player], ...others].some(([id, f]) => {
-      if (id === b.owner || f.dead || !CL5.hits(q, f.x, f.y)) return false;
+      if (id === b.owner || f.dead || f.jump || !CL5.hits(q, f.x, f.y)) return false;
       f.hitAt = clock();
       return true;
     })));
   sendTimer += dt;
-  if (sendTimer >= 0.05 && phase === 'play') {
+  if (sendTimer >= 0.05 && phase === 'play' && !player.jump) {
     sendTimer = 0;
     send({ t: 'move', x: Math.round(player.x), y: Math.round(player.y), face: player.face, moving: player.moving });
   }
@@ -698,7 +739,8 @@ function target() {
   return best;
 }
 function shoot(angle) {
-  if (phase !== 'play' || cooldown > 0) return;
+  if (phase !== 'play' || cooldown > 0 || player.jump) return;
+  if (CL5.KINDS[player.kind].jump) return leap(angle);
   if (angle === undefined) {
     const t = target();
     angle = t ? Math.atan2(t.y - player.y, t.x - player.x) : player.face < 0 ? Math.PI : 0;
@@ -708,6 +750,31 @@ function shoot(angle) {
   send({ t: 'move', x: Math.round(player.x), y: Math.round(player.y), face: player.face, moving: player.moving });
   spawnBullets(myId, player.x, player.y, angle, player.kind);
   send({ t: 'shoot', a: angle, s: seenAt });
+}
+// куда прыгнет Мико: на врага, если он по этому направлению и достаём, иначе на всю дальность
+function jumpSpot(angle) {
+  const k = CL5.KINDS.miko;
+  let dist = k.range, best = Infinity;
+  if (angle === undefined) {
+    const t = target();
+    angle = t ? Math.atan2(t.y - player.y, t.x - player.x) : player.face < 0 ? Math.PI : 0;
+    if (t) dist = Math.min(k.range, Math.hypot(t.x - player.x, t.y - player.y));
+  } else for (const p of others.values()) {
+    const d = Math.hypot(p.x - player.x, p.y - player.y);
+    const off = Math.atan2(p.y - player.y, p.x - player.x) - angle;
+    if (d < best && d <= k.range + k.splash && !unseen(p) && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.35) {
+      best = d; dist = Math.min(k.range, d);
+    }
+  }
+  return { angle, ...CL5.jumpTarget(player.x, player.y, angle, dist) };
+}
+function leap(angle) {
+  const to = jumpSpot(angle);
+  cooldown = CL5.KINDS.miko.cooldown;
+  if (Math.abs(Math.cos(to.angle)) > 0.15) player.face = Math.sign(Math.cos(to.angle));
+  send({ t: 'move', x: Math.round(player.x), y: Math.round(player.y), face: player.face, moving: false });
+  player.jump = { x0: player.x, y0: player.y, x1: to.x, y1: to.y, t0: clock() };
+  send({ t: 'shoot', a: to.angle, s: seenAt, tx: to.x, ty: to.y });
 }
 // где точка экрана находится на карте
 function camera() {
@@ -777,7 +844,7 @@ canvas.addEventListener('pointercancel', e => {
 function update(dt) {
   cooldown = Math.max(0, cooldown - dt);
   $('aim').classList.toggle('reload', cooldown > 0);
-  if (phase !== 'play') { player.moving = false; return; }
+  if (phase !== 'play' || player.jump) { player.moving = false; return; }
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
   let dx = move.x + k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
   let dy = move.y + k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp');
@@ -851,10 +918,10 @@ function drawBushRow(y, x0, x1, time) {
 }
 
 // Враг в кустах не виден, пока ты далеко от него
-const unseen = p => inBush(p) && Math.hypot(p.x - player.x, p.y - player.y) > CL5.REVEAL;
+const unseen = p => !p.jump && inBush(p) && Math.hypot(p.x - player.x, p.y - player.y) > CL5.REVEAL;
 
 function drawPlayer(p, mine) {
-  const hiding = inBush(p);
+  const hiding = !p.jump && inBush(p);
   if (!mine && unseen(p)) return;
   const { x, y } = p;
   ctx.globalAlpha = hiding ? 0.65 : 1;
@@ -865,7 +932,7 @@ function drawPlayer(p, mine) {
   const k = size / Math.max(img.width, img.height);
   const w = img.width * k, h = img.height * k;
   ctx.save();
-  ctx.translate(x, y + 19 - bob);
+  ctx.translate(x, y + 19 - bob - lift(p));
   ctx.scale(p.face, 1);
   if (p.moving) ctx.rotate(Math.sin(p.walk) * 0.06);
   if (p.hitAt && clock() - p.hitAt < 0.18) ctx.globalAlpha = 0.35;
@@ -877,7 +944,7 @@ function drawPlayer(p, mine) {
 function drawInfo(p, name, mine) {
   if (!mine && unseen(p)) return;
   const bob = p.moving ? Math.abs(Math.sin(p.walk)) * 5 : 0;
-  const y = p.y + 4 - SIZE - bob;
+  const y = p.y + 4 - SIZE - bob - lift(p);
   ctx.font = '900 16px system-ui,sans-serif'; ctx.textAlign = 'center';
   ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.strokeStyle = '#04150d';
   ctx.strokeText(name, p.x, y - 8);
@@ -918,6 +985,14 @@ function drawJar(x, y, time) {
 }
 // Конус прицела: каждый луч идёт, пока не упрётся в стену или ящик
 function drawAim(a) {
+  if (CL5.KINDS[player.kind].jump) { // дуга прыжка и круг приземления
+    const to = jumpSpot(a);
+    ctx.strokeStyle = '#ffffffcc'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(player.x, player.y);
+    ctx.quadraticCurveTo((player.x + to.x) / 2, (player.y + to.y) / 2 - 80, to.x, to.y); ctx.stroke();
+    ctx.fillStyle = '#ffffff4d'; ctx.beginPath(); ctx.arc(to.x, to.y, CL5.KINDS.miko.splash, 0, 7); ctx.fill();
+    return;
+  }
   const range = CL5.KINDS[player.kind].range;
   const wide = player.kind === 'shelly' ? 0.28 : 0.08;
   ctx.beginPath();
@@ -962,9 +1037,16 @@ function draw(time) {
     drawBushRow(y, x0, x1, time);
     for (const [, x, jy] of jars) if (Math.floor(jy / T) === y) drawJar(x, jy, time);
     for (const p of everyone)
-      if (Math.floor(p.y / T) === y && !inBush(p)) drawPlayer(p, p === player);
+      if (Math.floor(p.y / T) === y && !inBush(p) && !p.jump) drawPlayer(p, p === player);
   }
-  for (const p of everyone) if (inBush(p)) drawPlayer(p, p === player);
+  for (const p of everyone) if (inBush(p) || p.jump) drawPlayer(p, p === player); // летящий — поверх всего
+  rings = rings.filter(r => clock() - r.t0 < 0.3);
+  for (const r of rings) {
+    const q = (clock() - r.t0) / 0.3;
+    ctx.globalAlpha = 1 - q; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(r.x, r.y, 20 + CL5.KINDS.miko.splash * q, 0, 7); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   if (Math.hypot(aim.x, aim.y) > AIM && !player.dead) drawAim(Math.atan2(aim.y, aim.x));
   for (const b of bullets) {
     if (b.kind === 'shelly') { dot(b.x, b.y - 18, 7, '#7a3b00'); dot(b.x, b.y - 18, 5, '#ffd23f'); }

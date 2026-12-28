@@ -11,6 +11,8 @@ const FILES = {
   'shared.js': 'text/javascript; charset=utf-8',
   'shelly.png': 'image/png',
   'squeak.png': 'image/png',
+  'miko.png': 'image/png',
+  'icon_miko.png': 'image/png',
   'colette.png': 'image/png',
   'icon_colette.png': 'image/png',
   'icon_shelly.png': 'image/png',
