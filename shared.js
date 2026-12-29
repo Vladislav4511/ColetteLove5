@@ -99,7 +99,7 @@
     PLAYERS: 10,
     // Захват кристаллов: 3 на 3, открывается на 50 трофеях
     GEMS: {
-      players: 6, unlock: 50, goal: 10, countdown: 15, every: 7, respawn: 3, shield: 3,
+      players: 6, unlock: 50, goal: 10, countdown: 15, every: 7, beam: 2, respawn: 3, shield: 3,
       win: 8, lose: -6,
       spawns: [[[10, 31], [13, 31], [17, 31]], [[10, 2], [13, 2], [17, 2]]] // снизу и сверху
     },

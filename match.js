@@ -348,7 +348,8 @@ class GemRoom extends Room {
     else this.count.left -= dt;
   }
   extra() {
-    return { score: [this.score(0), this.score(1)], count: this.count && [this.count.team, Math.max(0, Math.ceil(this.count.left))] };
+    return { beam: this.spawnAt <= G.GEMS.beam ? 1 : 0, // перед кристаллом шахта светится
+      score: [this.score(0), this.score(1)], count: this.count && [this.count.team, Math.max(0, Math.ceil(this.count.left))] };
   }
   checkEnd() {
     if (!this.humans().length) return void rooms.delete(this);

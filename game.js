@@ -310,7 +310,9 @@ function openRoad() {
 function showReward(kind, n, back) {
   $('unlock').classList.add('reward');
   $('unlockTitle').textContent = 'НАГРАДА';
-  $('unlockPic').replaceChildren(heapOf(kind));
+  const one = Object.assign(document.createElement('span'), { className: 'heap one' });
+  one.append(kind === 'gems' ? gemIcon() : coinIcon());
+  $('unlockPic').replaceChildren(one);
   $('unlockName').textContent = '+' + num(n) + (kind === 'gems' ? gemWord(n) : coinWord(n)).toUpperCase();
   $('unlockText').textContent = 'Теперь у тебя ' + (kind === 'gems' ? num(gems) + gemWord(gems) : num(coins) + coinWord(coins)) + '.';
   $('unlockRarity').className = 'hidden';
@@ -683,7 +685,7 @@ function startBattle(m) {
   $('gemCount').classList.add('hidden');
   $('respawn').classList.add('hidden');
   $('ourGems').textContent = $('theirGems').textContent = 0;
-  respawnAt = 0;
+  respawnAt = beamAt = 0;
   player.gems = 0; player.shield = false;
   show('game');
   resize();
@@ -753,7 +755,10 @@ function onRespawn(m) {
   cooldown = 0;
   respawnAt = 0;
 }
+let beamAt = 0; // когда шахта начала светиться (0 — не светится)
 function showGems(m) {
+  if (!m.beam) beamAt = 0;
+  else if (!beamAt) beamAt = clock();
   $('ourGems').textContent = m.score[myTeam];
   $('theirGems').textContent = m.score[1 - myTeam];
   const el = $('gemCount');
@@ -1185,6 +1190,23 @@ function drawMine(time) {
   hex(62); ctx.fillStyle = '#10233f'; ctx.fill(); ctx.stroke();
   hex(34 + Math.sin(time * 3) * 6); ctx.fillStyle = '#27b4ff88'; ctx.fill();
 }
+// фиолетовый луч из шахты перед тем, как она выдаст кристалл
+function drawBeam(time) {
+  if (!beamAt) return;
+  const x = W * T / 2, y = H * T / 2;
+  const grow = Math.min(1, (clock() - beamAt) / 0.3), pulse = 1 + Math.sin(time * 14) * 0.08;
+  const top = y - T * 7 * grow;
+  const column = (half, color) => {
+    const g = ctx.createLinearGradient(0, top, 0, y);
+    g.addColorStop(0, color + '00'); g.addColorStop(1, color + 'cc');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - half * pulse, top, half * 2 * pulse, y - top);
+    ctx.beginPath(); ctx.ellipse(x, y, half * pulse, half * pulse * 0.45, 0, 0, Math.PI); ctx.fill();
+  };
+  column(46, '#8a2be2');
+  column(28, '#b84dff');
+  column(10, '#f3d9ff');
+}
 // Конус прицела: каждый луч идёт, пока не упрётся в стену или ящик
 function drawAim(a) {
   if (CL5.KINDS[player.kind].jump) { // дуга прыжка и круг приземления
@@ -1259,6 +1281,7 @@ function draw(time) {
     else if (b.kind === 'colette') drawHeart(b.x, b.y - 18);
     else drawSlime(b, time);
   }
+  if (teamMode) drawBeam(time);
   for (const p of others.values()) drawInfo(p, p.name, false);
   if (!player.dead) drawInfo(player, nickname, true);
   drawEffects();

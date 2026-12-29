@@ -326,7 +326,9 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 .heap .gemIcon{width:64px;height:72px;margin:0 -6px}
 .heap .gemIcon:nth-child(2){translate:0 -18px;position:relative;z-index:1}
 #unlock .stage .heap{display:flex;width:100%;height:100%;transform:none}
-#unlock.reward .stage .heap{scale:1.35}
+.heap.one .coin{width:150px;height:150px;border-width:14px;margin:0;box-shadow:inset 0 0 0 12px #ffe98a}
+.heap.one .gemIcon{width:150px;height:170px;margin:0}
+.heap.one .gemIcon:nth-child(2),.heap.one .coin:nth-child(2){translate:0}
 .offer .buy{white-space:nowrap}
 #feed b.blue{color:#5cb8ff}
 #feed b.red{color:#ff5c68}
