@@ -23,7 +23,10 @@ const FILES = {
   'won.mp3': 'audio/mpeg',
   'lost.mp3': 'audio/mpeg',
   'win_trophy.mp3': 'audio/mpeg',
-  'lose_trophy.mp3': 'audio/mpeg'
+  'lose_trophy.mp3': 'audio/mpeg',
+  'battle_gems.mp3': 'audio/mpeg',
+  'tick.mp3': 'audio/mpeg',
+  'buy.mp3': 'audio/mpeg'
 };
 
 const server = http.createServer((req, res) => {

@@ -8,14 +8,30 @@ const store = {
 };
 
 /* ---------- Звуки: одновременно играет только один ---------- */
-// battle и menu идут по кругу, остальные — один раз
+// музыка боя (своя у каждого режима) и меню идут по кругу, остальные — один раз
 const sounds = {};
-for (const name of ['menu', 'battle', 'won', 'lost', 'win_trophy', 'lose_trophy']) {
+for (const name of ['menu', 'battle', 'battle_gems', 'won', 'lost', 'win_trophy', 'lose_trophy']) {
   const a = new Audio(name + '.mp3');
-  a.loop = name === 'menu' || name === 'battle';
+  a.loop = name === 'menu' || name === 'battle' || name === 'battle_gems';
   a.volume = 0.6;
   a.preload = 'auto';
   sounds[name] = a;
+}
+// тиканье отсчёта и звук покупки играют поверх музыки
+const tick = new Audio('tick.mp3'), buySound = new Audio('buy.mp3');
+tick.loop = true;
+tick.preload = buySound.preload = 'auto';
+let ticking = null; // чья команда сейчас отсчитывает (null — никто)
+function setTick(team) {
+  if (team === ticking) return;
+  ticking = team;
+  tick.pause();
+  tick.currentTime = 0;
+  if (team !== null && !document.hidden) tick.play().catch(() => {});
+}
+function playBuy() {
+  buySound.currentTime = 0;
+  buySound.play().catch(() => {});
 }
 let track = null; // что сейчас должно звучать (null — тишина)
 function resumeSound() {
@@ -43,14 +59,21 @@ function onTouch() {
         a.muted = false;
       }).catch(() => { a.muted = false; });
     }
+    for (const a of [tick, buySound]) {
+      a.muted = true;
+      a.play().then(() => {
+        if (a !== tick || ticking === null) { a.pause(); a.currentTime = 0; }
+        a.muted = false;
+      }).catch(() => { a.muted = false; });
+    }
   }
   resumeSound();
 }
 addEventListener('pointerdown', onTouch);
 addEventListener('keydown', onTouch);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (sounds[track]) sounds[track].pause(); }
-  else resumeSound();
+  if (document.hidden) { tick.pause(); if (sounds[track]) sounds[track].pause(); }
+  else { resumeSound(); if (ticking !== null) tick.play().catch(() => {}); }
 });
 
 // щелчок кнопок играет поверх музыки; кнопка «Играть» — без него
@@ -58,7 +81,7 @@ const click = new Audio('button.mp3');
 click.preload = 'auto';
 addEventListener('click', e => {
   const btn = e.target.closest('button');
-  if (!btn || btn.id === 'play') return;
+  if (!btn || btn.id === 'play' || btn.id === 'offerBuy') return; // у покупки свой звук
   click.currentTime = 0;
   click.play().catch(() => {});
 }, true);
@@ -92,8 +115,9 @@ const SCREENS = ['loading', 'nick', 'menu', 'modes', 'road', 'shop', 'boxes', 'u
 function show(id) {
   SCREENS.forEach(s => $(s).classList.toggle('hidden', s !== id));
   if (id === 'loading' || id === 'intro') setSound(null);
-  else if (id === 'game') setSound('battle');
+  else if (id === 'game') setSound(teamMode ? 'battle_gems' : 'battle');
   else if (id !== 'result') setSound('menu'); // звук итогов включает endBattle
+  if (id !== 'game') setTick(null);
 }
 let nickname = store.get('cl5_nick') || '';
 let trophies = Math.max(0, Math.min(CL5.MAX_TROPHIES, parseInt(store.get('cl5_trophies'), 10) || 0));
@@ -461,6 +485,7 @@ function buy(o) {
   const byCoins = o.pay === 'coins', have = byCoins ? coins : gems;
   if (have < o.price) return toast('Не хватает ' + (byCoins ? 'монет' : 'кристаллов') + ': ' + num(have) + ' из ' + num(o.price));
   closeOffer();
+  playBuy();
   if (byCoins) coins -= o.price; else gems -= o.price;
   bought.push(o.id);
   if (o.coins) coins += o.coins; // монеты могут идти и отдельно, и в комплекте с бойцом
@@ -574,7 +599,7 @@ function findMatch() {
     else if (m.t === 'pos') { player.x = m.x; player.y = m.y; }
     else if (m.t === 'hit') onHit(m);
     else if (m.t === 'die') onDie(m);
-    else if (m.t === 'feed') addFeed(m.killer, m.victim);
+    else if (m.t === 'feed') addFeed(m);
     else if (m.t === 'respawn') onRespawn(m);
     else if (m.t === 'end') endBattle(m);
   };
@@ -733,6 +758,7 @@ function showGems(m) {
   $('theirGems').textContent = m.score[1 - myTeam];
   const el = $('gemCount');
   el.classList.toggle('hidden', !m.count);
+  setTick(m.count && phase === 'play' ? m.count[0] : null);
   if (!m.count) return;
   const ours = m.count[0] === myTeam;
   el.className = ours ? 'blue' : 'red';
@@ -781,11 +807,17 @@ function moveJump(p) {
   p.tx = p.x; p.ty = p.y; p.jump = null;
   rings.push({ x: j.x1, y: j.y1, t0: clock() });
 }
-function addFeed(killer, victim) {
+// в «Захвате кристаллов» ники союзников синие, противников — красные
+function addFeed({ killer, victim, k, v }) {
   const li = document.createElement('li');
-  const b = text => { const el = document.createElement('b'); el.textContent = text; return el; };
-  if (killer) li.append(b(killer), ' убил ', b(victim));
-  else li.append(b(victim), ' вышел из боя');
+  const b = (text, id) => {
+    const el = document.createElement('b');
+    el.textContent = text;
+    if (teamMode) el.className = ally(id) ? 'blue' : 'red';
+    return el;
+  };
+  if (killer) li.append(b(killer, k), ' убил ', b(victim, v));
+  else li.append(b(victim, v), ' вышел из боя');
   $('feed').append(li);
   while ($('feed').children.length > 4) $('feed').firstChild.remove();
   setTimeout(() => li.remove(), 6000);
@@ -794,6 +826,7 @@ function endBattle(m) {
   phase = 'over';
   $('respawn').classList.add('hidden');
   $('gemCount').classList.add('hidden');
+  setTick(null);
   if (!teamMode) {
     if (!m.win) player.dead = true;
     else others.clear(); // победа — на карте никого не остаётся

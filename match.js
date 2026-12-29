@@ -113,7 +113,7 @@ class Room {
     const place = this.alive().length + 1;
     this.jars.push({ id: nextId++, x: victim.x, y: victim.y });
     this.broadcast({ t: 'die', id: victim.id, by: killer ? killer.id : null, x: Math.round(victim.x), y: Math.round(victim.y) });
-    this.broadcast({ t: 'feed', killer: killer ? killer.name : null, victim: victim.name });
+    this.broadcast({ t: 'feed', killer: killer ? killer.name : null, victim: victim.name, k: killer ? killer.id : null, v: victim.id });
     if (victim.client && victim.client.fighter === victim) this.finishFor(victim, place);
   }
   finishFor(f, place) {
@@ -306,7 +306,7 @@ class GemRoom extends Room {
     victim.gems = 0;
     victim.wait = G.GEMS.respawn;
     this.broadcast({ t: 'die', id: victim.id, by: killer ? killer.id : null, x: Math.round(victim.x), y: Math.round(victim.y) });
-    this.broadcast({ t: 'feed', killer: killer ? killer.name : null, victim: victim.name });
+    this.broadcast({ t: 'feed', killer: killer ? killer.name : null, victim: victim.name, k: killer ? killer.id : null, v: victim.id });
   }
   drop(from, spread) {
     let x = from.x, y = from.y;
