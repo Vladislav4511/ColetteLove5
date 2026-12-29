@@ -15,11 +15,22 @@
   for (const [c, x, y, w, h] of SHAPES)
     for (let j = y; j < y + h; j++)
       for (let i = x; i < x + w; i++) quarter[j][i] = c;
-  const half = quarter.map(r => r.join('') + [...r].reverse().join(''));
-  const MAP = [...half, ...[...half].reverse()];
-  const W = MAP[0].length, H = MAP.length, T = 64, R = 19;
+  const mirror = q => {
+    const half = q.map(r => r.join('') + [...r].reverse().join(''));
+    return [...half, ...[...half].reverse()];
+  };
+  // карта «Захвата кристаллов»: команды снизу и сверху, шахта в середине
+  const gemQuarter = Array.from({ length: 17 }, (_, y) =>
+    Array.from({ length: 14 }, (_, x) => x === 0 || y === 0 ? '#' : '.'));
+  for (const [c, x, y, w, h] of [['g',1,1,3,2], ['#',4,4,3,1], ['g',7,5,3,3], ['B',11,6,2,2],
+    ['#',5,9,3,1], ['g',9,10,3,2], ['g',1,12,3,5], ['#',6,13,1,3], ['B',10,14,1,2]])
+    for (let j = y; j < y + h; j++)
+      for (let i = x; i < x + w; i++) gemQuarter[j][i] = c;
+  const MAPS = { showdown: mirror(quarter), gems: mirror(gemQuarter) };
+  let map = MAPS.showdown; // карта боя, который сейчас считается или рисуется
+  const T = 64, R = 19;
 
-  const tile = (x, y) => MAP[y]?.[x] ?? '#';
+  const tile = (x, y) => map[y]?.[x] ?? '#';
   const solid = (x, y) => '#Bw'.includes(tile(x, y));          // мешает ходить
   const stopsShot = (x, y) => '#B'.includes(tile(x, y));       // мешает стрелять (над водой пули летят)
   const isBush = (x, y) => tile(x, y) === 'g';
@@ -75,33 +86,55 @@
     return p.left > 0;
   }
 
+  // 00:00 по Омску (UTC+6); месяц — обычный, с 1
+  const omsk = (y, m, d) => Date.UTC(y, m - 1, d, -6);
+
   const api = {
-    MAP, W, H, T, R, solid, stopsShot, isBush, inBush, blocked, KINDS, pellets, fly, hits, damage, jumpTarget,
+    get MAP() { return map; }, get W() { return map[0].length; }, get H() { return map.length; },
+    use(mode) { map = MAPS[mode] || MAPS.showdown; },
+    T, R, solid, stopsShot, isBush, inBush, blocked, KINDS, pellets, fly, hits, damage, jumpTarget,
     SPEED: 170,
     CALM: 4, HEAL: 0.8, // после 4 с без боя: +1 HP каждые 0,8 с
     REVEAL: T * 2.5,
     PLAYERS: 10,
-    MAX_TROPHIES: 500,
+    // Захват кристаллов: 3 на 3, открывается на 50 трофеях
+    GEMS: {
+      players: 6, unlock: 50, goal: 10, countdown: 15, every: 7, respawn: 3, shield: 3,
+      win: 8, lose: -6,
+      spawns: [[[10, 31], [13, 31], [17, 31]], [[10, 2], [13, 2], [17, 2]]] // снизу и сверху
+    },
+    MAX_TROPHIES: 1000,
     // дорога наград: за сколько трофеев что дают
     // монеты: 10–100 по одному, потом каждые 20, а с 300 — каждые 50
     // кристаллы: только на отметках из списка, 1–3 штуки по заранее заданному порядку
-    ROAD: [[10, 100], [20, 120], [30, 0], [40, 150], [50, 150], [60, 175], [70, 175], [80, 80], [90, 80], [100, 300],
+    ROAD: [[10, 100], [20, 120], [30, 80], [40, 150], [50, 150], [60, 175], [70, 175], [80, 80], [90, 80], [100, 300],
       [120, 150], [140, 150], [160, 150], [180, 150], [200, 300], [220, 150], [240, 150], [260, 150], [280, 150],
-      [300, 300], [350, 150], [400, 300], [450, 150], [500, 1000]]
+      [300, 300], [350, 150], [400, 300], [450, 150], [500, 1000],
+      [550, 150], [650, 150], [700, 150], [750, 150], [800, 150], [950, 150]]
       .filter(([at]) => ![40, 60, 80, 100, 140, 200, 240, 260, 280, 340, 400, 460].includes(at))
-      .map(([at, coins]) => at === 30 ? { at, fighter: 'squeak' } : { at, coins })
+      .map(([at, coins]) => ({ at, coins }))
       .concat([40, 60, 80, 100, 140, 200, 240, 260, 280, 340, 400, 460]
-        .map((at, i) => ({ at, gems: [1, 2, 3, 2, 1, 3][i % 6] })))
+        .map((at, i) => ({ at, gems: [1, 2, 3, 2, 1, 3][i % 6] }))
+        // на отметке 100 вместо кристаллов — Сквик
+        .map(r => r.at === 100 ? { at: 100, fighter: 'squeak' } : r))
+      // после 500 кристаллы только здесь, всего 10
+      .concat([[600, 2], [850, 4], [900, 1], [1000, 10]].map(([at, gems]) => ({ at, gems })))
       .sort((a, b) => a.at - b.at),
-    // магазин: акции заканчиваются 1 января 2027 в 07:30 по Омску (01:30 UTC)
+    // магазин: все акции начинаются и заканчиваются в 00:00 по Омску
     SHOP: [
-      { id: 'colette', fighter: 'colette', price: 120, until: Date.UTC(2027, 0, 1, 1, 30) },
-      { id: 'coins140', coins: 140, price: 7, until: Date.UTC(2027, 0, 1, 1, 30) },
-      // 29 декабря 2026 в 09:00 по Омску (03:00 UTC)
-      { id: 'box1', box: true, price: 10, until: Date.UTC(2026, 11, 29, 3, 0) }
+      { id: 'colette', fighter: 'colette', price: 120, until: omsk(2027, 1, 1) },
+      { id: 'coins140', coins: 140, price: 7, until: omsk(2027, 1, 1) },
+      { id: 'coins150', coins: 150, price: 4, from: omsk(2026, 12, 30), until: omsk(2027, 1, 7) },
+      { id: 'box3', box: 3, price: 30, from: omsk(2026, 12, 30), until: omsk(2027, 1, 4) },
+      { id: 'colette500', fighter: 'colette', coins: 500, price: 170, from: omsk(2027, 1, 3), until: omsk(2027, 1, 17) },
+      { id: 'small1', box: 1, price: 7, from: omsk(2027, 1, 4), until: omsk(2027, 1, 6) },
+      { id: 'free3', gems: 3, price: 0, from: omsk(2027, 1, 6), until: omsk(2027, 1, 7) },
+      { id: 'gems100', gems: 100, price: 10000000, pay: 'coins', from: omsk(2027, 1, 10), until: omsk(2027, 1, 13) },
+      { id: 'miko', fighter: 'miko', price: 67, from: omsk(2027, 1, 10), until: omsk(2027, 1, 14) },
+      { id: 'small3', box: 3, price: 50, from: omsk(2027, 1, 18), until: omsk(2027, 1, 20) }
     ],
     // ящик: стоит 5 билетов, внутри что-то одно; билет дают за 1–3 место
-    BOX: { price: 5, winPlace: 3, colette: 0.02, miko: 0.1, gemsShare: 0.35, coins: [5, 200], gems: [1, 4] },
+    BOX: { price: 5, winPlace: 3, colette: 0.05, miko: 0.3, gemsShare: 0.35, coins: [5, 200], gems: [1, 4] },
     PLACE_TROPHIES: { 1: 10, 2: 8, 3: 6, 4: 4, 5: 2, 6: 0, 7: -2, 8: -4, 9: -6, 10: -8 },
     // 10 мест появления (клетки)
     SPAWNS: [[9, 8], [50, 31], [50, 8], [9, 31], [29, 2], [30, 37], [7, 20], [52, 19], [26, 11], [33, 28]]

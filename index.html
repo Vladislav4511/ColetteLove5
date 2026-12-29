@@ -41,10 +41,20 @@
   <button id="openShop" class="sideBtn">МАГАЗИН</button>
   <button id="openBoxes" aria-label="Ящик"><i class="bigBox"></i><b id="boxCount">0/5</b></button>
   <button id="openFighters" class="sideBtn">БОЙЦЫ</button>
+  <button id="openModes" aria-label="Режимы"><b>РЕЖИМЫ</b><small id="modeName">Столкновение</small></button>
   <button id="play" class="playBtn">
     <span class="medal"><b></b></span>
     <span class="face">ИГРАТЬ</span>
   </button>
+</section>
+
+<section id="modes" class="screen hidden">
+  <button id="modesBack" class="chip">◀ Назад</button>
+  <h2>РЕЖИМЫ</h2>
+  <div class="modeList">
+    <button class="mode" data-mode="showdown"><i>💀</i><b>СТОЛКНОВЕНИЕ</b><span>10 бойцов, каждый сам за себя</span><small></small></button>
+    <button class="mode" data-mode="gems"><i class="gemIcon"></i><b>ЗАХВАТ КРИСТАЛЛОВ</b><span>3 на 3: соберите 10 кристаллов и удержите 15 секунд</span><small></small></button>
+  </div>
 </section>
 
 <section id="road" class="screen hidden">
@@ -70,21 +80,21 @@
         <b id="offerRarity"></b>
         <p id="offerText"></p>
         <span id="offerTime" class="timer"></span>
-        <button id="offerBuy" class="buy">Купить за <i class="gemIcon"></i><span id="offerPrice"></span></button>
+        <button id="offerBuy" class="buy"></button>
       </div>
     </div>
   </div>
 </section>
 
 <section id="boxes" class="screen hidden">
-  <button id="boxTap" aria-label="Открыть ящик"><i id="boxArt" class="bigBox"></i><span id="boxPrize"></span></button>
+  <button id="boxTap" aria-label="Открыть ящик"><i id="boxArt" class="bigBox"></i></button>
 </section>
 
 <section id="unlock" class="screen hidden">
   <div class="rays"></div>
   <div class="stage"><div id="unlockPic" class="pic"></div></div>
   <div class="news">
-    <h2>НОВЫЙ БОЕЦ</h2>
+    <h2 id="unlockTitle">НОВЫЙ БОЕЦ</h2>
     <h3 id="unlockName"></h3>
     <b id="unlockRarity"></b>
     <p id="unlockText"></p>
@@ -131,7 +141,7 @@
     <div class="bar"><i></i></div>
   </div>
   <div id="introList" class="hidden">
-    <h2>СТОЛКНОВЕНИЕ</h2>
+    <h2 id="introTitle">СТОЛКНОВЕНИЕ</h2>
     <ul id="roster"></ul>
   </div>
 </section>
@@ -153,6 +163,9 @@
   <canvas id="canvas"></canvas>
   <ul id="feed"></ul>
   <div id="alive"></div>
+  <div id="gemHud" class="hidden"><b id="ourGems">0</b><i class="gemIcon"></i><b id="theirGems">0</b></div>
+  <div id="gemCount" class="hidden"></div>
+  <div id="respawn" class="hidden"></div>
   <div id="banner" class="hidden"></div>
   <div id="stick" class="hidden"><i></i></div>
   <div id="aim" aria-label="Атака"><i></i></div>

@@ -291,3 +291,50 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 #unlockText{font-size:clamp(13px,4vh,17px);line-height:1.4}
 #unlockCount{font-size:18px;color:#7dffb0}
 
+
+/* ---------- Режимы и «Захват кристаллов» ---------- */
+#openModes{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:112px;height:58px;border:3px solid #04150d;border-radius:14px;background:linear-gradient(#4aa8ff,#1c62c9);color:#fff;box-shadow:0 5px 0 #04150d;font:inherit}
+#openModes b{font-size:15px;font-weight:900}
+#openModes small{font-size:10px;font-weight:800;opacity:.9;white-space:nowrap}
+#modesBack{position:absolute;left:14px;top:12px}
+#modes h2{font-size:clamp(26px,10vh,48px)}
+.modeList{display:flex;gap:3vw;justify-content:center;width:min(700px,94vw)}
+.mode{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;min-height:52vh;border:4px solid #04150d;border-radius:18px;color:#fff;font:inherit;box-shadow:0 6px 0 #04150d;background:linear-gradient(#e0a21c,#8a5a08)}
+.mode[data-mode=gems]{background:linear-gradient(#2f9be8,#154d9c)}
+.mode>i{font-style:normal;font-size:44px;line-height:52px;width:auto;height:52px}
+.mode>i.gemIcon{width:44px;height:52px}
+.mode b{font-size:19px;font-weight:900}
+.mode span{font-size:13px}
+.mode small{margin-top:auto;font-size:14px;font-weight:900;color:#ffd23f}
+.mode.on{border-color:#ffd23f}
+.mode.locked{filter:grayscale(1) brightness(.75)}
+#roster.teams{grid-template-columns:repeat(3,1fr);width:min(520px,90vw)}
+#roster.teams li{height:min(27vh,130px)}
+#roster.teams li.blue{background:linear-gradient(#3f8fe0,#174c99)}
+#roster.teams li.red{background:linear-gradient(#e0525a,#8c1f27)}
+#gemHud{position:absolute;left:50%;translate:-50% 0;top:max(8px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px;padding:4px 6px;border-radius:14px;background:#04150dcc;color:#fff;font-weight:900;font-size:22px;pointer-events:none}
+#gemHud b{min-width:46px;padding:2px 8px;border-radius:10px;text-align:center;background:#1c6fd0}
+#gemHud b:last-child{background:#c32f3a}
+#gemHud .gemIcon{width:24px;height:28px}
+#gemCount,#respawn{position:absolute;left:50%;translate:-50% 0;text-align:center;font-weight:900;color:#fff;text-shadow:0 3px 0 #04150d,0 0 8px #04150d;pointer-events:none;white-space:nowrap}
+#gemCount{top:52px;font-size:30px}
+#gemCount.blue{color:#6fc0ff}
+#gemCount.red{color:#ff6b75}
+#respawn{top:42%;font-size:34px}
+
+/* акции: три ящика, бонус к бойцу, много карточек в ряд */
+/* листается только вбок */
+#offers{width:100%;flex:none;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior:contain;scrollbar-width:none;padding:0 max(14px,env(safe-area-inset-left)) 6px}
+#offers::-webkit-scrollbar{display:none}
+.offer:first-child{margin-left:auto}
+.offer:last-child{margin-right:auto}
+.offer{flex-shrink:0}
+.bigBox.mini{zoom:.55}
+.offer .bonus{font-style:normal;font-weight:900;font-size:13px;color:#fff;text-shadow:0 2px 0 #04150d}
+
+/* награда монетами и кристаллами */
+.heap .gemIcon{width:64px;height:72px;margin:0 -6px}
+.heap .gemIcon:nth-child(2){translate:0 -18px;position:relative;z-index:1}
+#unlock .stage .heap{display:flex;width:100%;height:100%;transform:none}
+#unlock.reward .stage .heap{scale:1.35}
+.offer .buy{white-space:nowrap}

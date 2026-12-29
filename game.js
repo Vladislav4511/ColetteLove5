@@ -85,8 +85,10 @@ function loadSprite(kind, size) {
 const spritesReady = Promise.all([loadSprite('shelly', 100), loadSprite('squeak', 92), loadSprite('colette', 100), loadSprite('miko', 96)]);
 
 /* ---------- Экраны и трофеи ---------- */
-const { MAP, W, H, T, R, inBush, isBush, blocked } = CL5;
-const SCREENS = ['loading', 'nick', 'menu', 'road', 'shop', 'boxes', 'unlock', 'fighters', 'match', 'intro', 'game', 'result'];
+const { T, R, inBush, isBush, blocked } = CL5;
+let MAP = CL5.MAP, W = CL5.W, H = CL5.H; // меняются вместе с режимом
+function useMap(mode) { CL5.use(mode); MAP = CL5.MAP; W = CL5.W; H = CL5.H; }
+const SCREENS = ['loading', 'nick', 'menu', 'modes', 'road', 'shop', 'boxes', 'unlock', 'fighters', 'match', 'intro', 'game', 'result'];
 function show(id) {
   SCREENS.forEach(s => $(s).classList.toggle('hidden', s !== id));
   if (id === 'loading' || id === 'intro') setSound(null);
@@ -101,11 +103,12 @@ function addTrophies(n) {
 }
 function openMenu() {
   renderBoxButton();
+  renderModeButton();
   $('nickText').textContent = nickname;
   const goal = (CL5.ROAD.find(r => r.at > trophies) || { at: CL5.MAX_TROPHIES }).at;
   $('trophyText').textContent = trophies + '/' + goal;
   // жёлтый фон, пока есть несобранный подарок
-  $('openRoad').classList.toggle('gift-ready', CL5.ROAD.some(r => trophies >= r.at && !(r.gems ? r.at in gemGot : claimed.includes(r.at))));
+  $('openRoad').classList.toggle('gift-ready', CL5.ROAD.some(r => trophies >= r.at && !(r.fighter ? hasSqueak : r.gems ? r.at in gemGot : claimed.includes(r.at))));
   showCoins();
   picture($('heroSlot'), FIGHTERS[selected]);
   show('menu');
@@ -147,6 +150,38 @@ const started = performance.now();
   else setTimeout(() => nickname ? openMenu() : openNick(), 250);
 })(started);
 
+/* ---------- Режимы ---------- */
+const MODES = { showdown: 'Столкновение', gems: 'Захват кристаллов' };
+// открытый один раз режим не закрывается, даже если трофеи потом упали
+let gemsOpen = store.get('cl5_gemsopen') === '1';
+let mode = store.get('cl5_mode') === 'gems' ? 'gems' : 'showdown';
+function checkUnlock() {
+  if (!gemsOpen && trophies >= CL5.GEMS.unlock) { gemsOpen = true; store.set('cl5_gemsopen', '1'); }
+  if (!gemsOpen) mode = 'showdown';
+}
+function renderModeButton() {
+  checkUnlock();
+  $('modeName').textContent = mode === 'gems' ? 'Кристаллы' : MODES[mode];
+}
+function openModes() {
+  checkUnlock();
+  for (const b of document.querySelectorAll('.mode')) {
+    const locked = b.dataset.mode === 'gems' && !gemsOpen;
+    b.classList.toggle('locked', locked);
+    b.classList.toggle('on', b.dataset.mode === mode);
+    b.querySelector('small').textContent = locked ? '🔒 ' + CL5.GEMS.unlock + ' ТРОФЕЕВ' : b.dataset.mode === mode ? '✔ ВЫБРАН' : '';
+  }
+  show('modes');
+}
+for (const b of document.querySelectorAll('.mode')) b.onclick = () => {
+  if (b.dataset.mode === 'gems' && !gemsOpen) return toast('Открывается на ' + CL5.GEMS.unlock + ' трофеях');
+  mode = b.dataset.mode;
+  store.set('cl5_mode', mode);
+  openMenu();
+};
+$('openModes').onclick = openModes;
+$('modesBack').onclick = openMenu;
+
 /* ---------- Бойцы ---------- */
 const FIGHTERS = {
   shelly: {
@@ -154,7 +189,7 @@ const FIGHTERS = {
     text: 'Шелли — идеальный рейнджер. Она ответственная, выносливая и непревзойдённо обращается с ружьём, и ей непонятно, как Кольт перетянул всё внимание на себя...'
   },
   squeak: {
-    name: 'СКВИК', image: 'squeak.png', icon: 'icon_squeak.png', rarity: 'Обычная', tier: 'common', get locked() { return !claimed.includes(30); },
+    name: 'СКВИК', image: 'squeak.png', icon: 'icon_squeak.png', rarity: 'Обычная', tier: 'common', get locked() { return !hasSqueak; },
     text: 'Сквик — инопланетное существо, созданное из слюней. Он обожает веселиться и играть!'
   },
   miko: {
@@ -176,10 +211,13 @@ let coins = parseInt(store.get('cl5_coins'), 10) || 0;
 let claimed = [];
 try { claimed = JSON.parse(store.get('cl5_claimed')) || []; } catch {}
 if (!Array.isArray(claimed)) claimed = [];
+// кто уже забрал Сквика на старой отметке 30, тот его не теряет
+if (store.get('cl5_squeak') === null) store.set('cl5_squeak', claimed.includes(30) ? '1' : '0');
+let hasSqueak = store.get('cl5_squeak') === '1';
 let hasColette = store.get('cl5_colette') === '1';
 let hasMiko = store.get('cl5_miko') === '1';
 const saved = store.get('cl5_fighter');
-let selected = (saved === 'squeak' && claimed.includes(30)) || (saved === 'colette' && hasColette) || (saved === 'miko' && hasMiko) ? saved : 'shelly';
+let selected = (saved === 'squeak' && hasSqueak) || (saved === 'colette' && hasColette) || (saved === 'miko' && hasMiko) ? saved : 'shelly';
 // кристаллы: сколько всего и сколько выпало в каждом забранном подарке
 // один раз обнуляем кристаллы всем: у подарков на дороге новые места
 if (store.get('cl5_gemreset') !== '1') {
@@ -190,7 +228,10 @@ if (store.get('cl5_gemreset') !== '1') {
 let gems = parseInt(store.get('cl5_gems'), 10) || 0;
 let gemGot = {};
 try { gemGot = JSON.parse(store.get('cl5_gemgot')) || {}; } catch {}
-const gemWord = n => n === 1 ? ' кристалл' : ' кристалла';
+// 1 кристалл, 2 кристалла, 5 кристаллов — по правилам русского языка
+const plural = (n, one, few, many) => n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+const gemWord = n => plural(n, ' кристалл', ' кристалла', ' кристаллов');
+const coinWord = n => plural(n, ' монета', ' монеты', ' монет');
 function showCoins() {
   for (const el of document.querySelectorAll('.coinText')) el.textContent = coins;
   for (const el of document.querySelectorAll('.gemText')) el.textContent = gems;
@@ -205,7 +246,7 @@ function openRoad() {
   else if (n > 0) steps = n - 0.5 + (trophies - CL5.ROAD[n - 1].at) / (CL5.ROAD[n].at - CL5.ROAD[n - 1].at);
   $('roadFill').style.width = steps / CL5.ROAD.length * 100 + '%';
   $('gifts').replaceChildren(...CL5.ROAD.map(r => {
-    const isGot = () => r.gems ? r.at in gemGot : claimed.includes(r.at);
+    const isGot = () => r.fighter ? hasSqueak : r.gems ? r.at in gemGot : claimed.includes(r.at);
     const got = isGot(), ready = !got && trophies >= r.at;
     const btn = document.createElement('button');
     btn.className = 'gift ' + (got ? 'claimed' : ready ? 'ready' : 'locked') + (r.gems ? ' crystal' : '');
@@ -223,16 +264,15 @@ function openRoad() {
         gems += r.gems;
         store.set('cl5_gemgot', JSON.stringify(gemGot));
         store.set('cl5_gems', gems);
-        toast('+' + r.gems + gemWord(r.gems));
-        return openRoad();
+        return showReward('gems', r.gems, openRoad);
       }
+      if (r.fighter) { hasSqueak = true; store.set('cl5_squeak', '1'); }
       claimed.push(r.at);
       coins += r.coins || 0;
       store.set('cl5_claimed', JSON.stringify(claimed));
       store.set('cl5_coins', coins);
       if (r.fighter) return showUnlock(r.fighter);
-      toast('+' + r.coins + ' монет');
-      openRoad();
+      showReward('coins', r.coins, openRoad);
     };
     return btn;
   }));
@@ -242,14 +282,34 @@ function openRoad() {
   const track = document.querySelector('.track');
   track.scrollLeft = next.offsetLeft - (track.clientWidth - next.offsetWidth) / 2;
 }
+// монеты и кристаллы появляются так же, как новый боец
+function showReward(kind, n, back) {
+  $('unlock').classList.add('reward');
+  $('unlockTitle').textContent = 'НАГРАДА';
+  $('unlockPic').replaceChildren(heapOf(kind));
+  $('unlockName').textContent = '+' + num(n) + (kind === 'gems' ? gemWord(n) : coinWord(n)).toUpperCase();
+  $('unlockText').textContent = 'Теперь у тебя ' + (kind === 'gems' ? num(gems) + gemWord(gems) : num(coins) + coinWord(coins)) + '.';
+  $('unlockRarity').className = 'hidden';
+  $('unlockCount').textContent = '';
+  unlockBack = back;
+  replay();
+}
+// перезапускаем анимацию, даже если экран уже был открыт
+function replay() {
+  show('unlock');
+  for (const a of $('unlock').getAnimations({ subtree: true })) a.currentTime = 0;
+}
 function showUnlock(id) {
+  noteFighters(); // запоминаем очерёдность сразу
+  $('unlock').classList.remove('reward');
+  $('unlockTitle').textContent = 'НОВЫЙ БОЕЦ';
   const f = FIGHTERS[id], all = Object.values(FIGHTERS);
   picture($('unlockPic'), f);
   $('unlockName').textContent = f.name;
   showRarity($('unlockRarity'), f);
   $('unlockText').textContent = f.text;
   $('unlockCount').textContent = 'Бойцы: ' + all.filter(x => !x.locked).length + '/' + all.length;
-  show('unlock');
+  replay();
 }
 let unlockBack = openRoad; // куда вернуться после экрана «Новый боец»
 $('unlockOk').onclick = () => { const back = unlockBack; unlockBack = openRoad; back(); };
@@ -269,7 +329,23 @@ function picture(box, f, small) {
   img.src = small ? f.icon : f.image;
   box.replaceChildren(img);
 }
+// в каком порядке получали бойцов: кто получен раньше, тот дальше от Шелли вправо
+let order = [];
+try { order = JSON.parse(store.get('cl5_order')) || []; } catch {}
+if (!Array.isArray(order)) order = [];
+function noteFighters() {
+  for (const id of Object.keys(FIGHTERS)) if (id !== 'shelly' && !FIGHTERS[id].locked && !order.includes(id)) order.push(id);
+  store.set('cl5_order', JSON.stringify(order));
+}
+function sortCards() {
+  noteFighters();
+  // Шелли, потом открытые (новый встаёт сразу за Шелли), потом закрытые
+  const mine = order.filter(id => FIGHTERS[id] && !FIGHTERS[id].locked).reverse();
+  const ids = ['shelly', ...mine, ...Object.keys(FIGHTERS).filter(id => id !== 'shelly' && !mine.includes(id))];
+  for (const id of ids) document.querySelector('.cards').append(document.querySelector('.card[data-id="' + id + '"]'));
+}
 function refreshCards() {
+  sortCards();
   for (const card of document.querySelectorAll('.card')) {
     const id = card.dataset.id;
     card.classList.toggle('locked', FIGHTERS[id].locked);
@@ -277,7 +353,7 @@ function refreshCards() {
     const bright = FIGHTERS[id].tier === 'super' && !FIGHTERS[id].locked;
     card.classList.toggle('super', bright);
     card.classList.toggle('common', !bright);
-    card.querySelector('small').textContent = FIGHTERS[id].locked ? (id === 'squeak' ? '🔒 30 ТРОФЕЕВ' : '🎁 МОЖНО ВЫБИТЬ ИЗ ЯЩИКА') : id === selected ? '✔ ВЫБРАН' : '';
+    card.querySelector('small').textContent = FIGHTERS[id].locked ? (id === 'squeak' ? '🔒 100 ТРОФЕЕВ' : '🎁 МОЖНО ВЫБИТЬ ИЗ ЯЩИКА') : id === selected ? '✔ ВЫБРАН' : '';
   }
 }
 for (const card of document.querySelectorAll('.card')) {
@@ -310,7 +386,30 @@ $('choose').onclick = () => {
 let bought = [];
 try { bought = JSON.parse(store.get('cl5_bought')) || []; } catch {}
 if (!Array.isArray(bought)) bought = [];
-const offerLive = o => Date.now() < o.until;
+const offerLive = o => Date.now() >= (o.from || 0) && Date.now() < o.until;
+// боец, который у тебя уже есть (купил или выбил), из акций пропадает
+const owned = id => id === 'colette' ? hasColette : id === 'miko' ? hasMiko : false;
+const boxTitle = o => o.box > 1 ? o.box + ' ЯЩИКА' : 'ЯЩИК';
+const num = n => n.toLocaleString('ru-RU');
+const offerTitle = o => o.box ? boxTitle(o) : o.fighter ? FIGHTERS[o.fighter].name : o.gems ? o.gems + gemWord(o.gems).toUpperCase() : o.coins + ' МОНЕТ';
+const coinIcon = () => Object.assign(document.createElement('i'), { className: 'coin' });
+const gemIcon = () => Object.assign(document.createElement('i'), { className: 'gemIcon' });
+// кучка монет или кристаллов
+function heapOf(kind) {
+  const heap = Object.assign(document.createElement('span'), { className: 'heap' });
+  for (let i = 0; i < 3; i++) heap.append(kind === 'gems' ? gemIcon() : coinIcon());
+  return heap;
+}
+function offerArt(o) {
+  if (o.box) {
+    const heap = Object.assign(document.createElement('span'), { className: 'heap' });
+    heap.append(...boxIcons(o));
+    return heap;
+  }
+  return heapOf(o.gems ? 'gems' : 'coins');
+}
+// цена на кнопке: кристаллы, монеты или даром
+const priceParts = o => o.price ? [o.pay === 'coins' ? coinIcon() : gemIcon(), num(o.price)] : ['БЕСПЛАТНО'];
 function timeLeft(ms) {
   const m = Math.ceil(ms / 60000), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
   return d ? d + ' д ' + h + ' ч' : h ? h + ' ч ' + m % 60 + ' мин' : m + ' мин';
@@ -319,44 +418,38 @@ let shopTimer = 0;
 function renderShop() {
   showCoins();
   // купленная акция (и боец, который у тебя уже есть) пропадает из магазина
-  const list = CL5.SHOP.filter(o => offerLive(o) && !bought.includes(o.id) && !(o.fighter === 'colette' && hasColette));
+  const list = CL5.SHOP.filter(o => offerLive(o) && !bought.includes(o.id) && !(o.fighter && owned(o.fighter)));
   $('noOffers').classList.toggle('hidden', list.length > 0);
   $('offers').replaceChildren(...list.map(o => {
     const card = document.createElement('div');
-    card.className = 'offer ' + (o.fighter ? 'super' : 'gold');
+    card.className = 'offer ' + (o.fighter && FIGHTERS[o.fighter].tier === 'super' ? 'super' : 'gold');
     const add = (tag, cls, text) => { const el = document.createElement(tag); el.className = cls; el.textContent = text || ''; card.append(el); return el; };
     add('span', 'timer', '⏱ ' + timeLeft(o.until - Date.now()));
-    add('b', '', o.box ? 'ЯЩИК' : o.fighter ? FIGHTERS[o.fighter].name : o.coins + ' МОНЕТ');
+    add('b', '', offerTitle(o));
+    if (o.fighter && o.coins) add('em', 'bonus', '+ ' + o.coins + ' монет');
     if (o.fighter) picture(add('span', 'pic'), FIGHTERS[o.fighter]);
-    else if (o.box) add('span', 'heap').append(Object.assign(document.createElement('i'), { className: 'bigBox' }));
-    else { const heap = add('span', 'heap'); for (let i = 0; i < 3; i++) heap.append(Object.assign(document.createElement('i'), { className: 'coin' })); }
+    else card.append(offerArt(o));
     const btn = add('button', 'buy');
     btn.dataset.id = o.id;
-    btn.append(Object.assign(document.createElement('i'), { className: 'gemIcon' }), String(o.price));
+    btn.append(...priceParts(o));
     btn.onclick = () => openOffer(o); // цена открывает окно акции, покупка — там
     return card;
   }));
 }
+const boxIcons = o => Array.from({ length: o.box }, () => Object.assign(document.createElement('i'), { className: 'bigBox' + (o.box > 1 ? ' mini' : '') }));
 function openOffer(o) {
   const f = o.fighter && FIGHTERS[o.fighter];
-  $('offerWindow').className = 'window ' + (f ? 'super' : 'gold');
+  $('offerWindow').className = 'window ' + (f && f.tier === 'super' ? 'super' : 'gold');
   if (f) picture($('offerPic'), f);
-  else if (o.box) {
-    const heap = Object.assign(document.createElement('span'), { className: 'heap' });
-    heap.append(Object.assign(document.createElement('i'), { className: 'bigBox' }));
-    $('offerPic').replaceChildren(heap);
-  } else {
-    const heap = document.createElement('span');
-    heap.className = 'heap';
-    for (let i = 0; i < 3; i++) heap.append(Object.assign(document.createElement('i'), { className: 'coin' }));
-    $('offerPic').replaceChildren(heap);
-  }
-  $('offerName').textContent = o.box ? 'ЯЩИК' : f ? f.name : o.coins + ' МОНЕТ';
+  else $('offerPic').replaceChildren(offerArt(o));
+  $('offerName').textContent = offerTitle(o) + (f && o.coins ? ' + ' + o.coins + ' МОНЕТ' : '');
   $('offerRarity').classList.toggle('hidden', !f);
   if (f) { showRarity($('offerRarity'), f); }
-  $('offerText').textContent = o.box ? 'Откроется сразу. Внутри монеты или кристаллы, а если повезёт — Мико или Колетт.' : f ? f.text : o.coins + ' монет сразу попадут на твой счёт.';
+  $('offerText').textContent = o.box ? (o.box > 1 ? 'Откроются сразу, по очереди.' : 'Откроется сразу.') +
+    ' Внутри монеты или кристаллы, а если повезёт — Мико или Колетт.'
+    : f ? f.text : o.gems ? o.gems + gemWord(o.gems) + ' сразу на твой счёт.' : o.coins + ' монет сразу попадут на твой счёт.';
   $('offerTime').textContent = '⏱ Акция пропадёт через ' + timeLeft(o.until - Date.now());
-  $('offerPrice').textContent = o.price;
+  $('offerBuy').replaceChildren(...(o.price ? ['Купить за ', ...priceParts(o)] : ['ЗАБРАТЬ БЕСПЛАТНО']));
   $('offerBuy').onclick = () => buy(o);
   $('offerModal').classList.remove('hidden');
 }
@@ -364,28 +457,30 @@ const closeOffer = () => $('offerModal').classList.add('hidden');
 $('offerClose').onclick = closeOffer;
 $('offerModal').onclick = e => { if (e.target === $('offerModal')) closeOffer(); };
 function buy(o) {
-  if (!offerLive(o) || bought.includes(o.id)) { closeOffer(); return renderShop(); }
-  if (gems < o.price) return toast('Не хватает кристаллов: ' + gems + ' из ' + o.price);
+  if (!offerLive(o) || bought.includes(o.id) || (o.fighter && owned(o.fighter))) { closeOffer(); return renderShop(); }
+  const byCoins = o.pay === 'coins', have = byCoins ? coins : gems;
+  if (have < o.price) return toast('Не хватает ' + (byCoins ? 'монет' : 'кристаллов') + ': ' + num(have) + ' из ' + num(o.price));
   closeOffer();
-  gems -= o.price;
+  if (byCoins) coins -= o.price; else gems -= o.price;
   bought.push(o.id);
+  if (o.coins) coins += o.coins; // монеты могут идти и отдельно, и в комплекте с бойцом
+  if (o.gems) gems += o.gems;
   store.set('cl5_gems', gems);
+  store.set('cl5_coins', coins);
   store.set('cl5_bought', JSON.stringify(bought));
-  if (o.box) { // купленный ящик запоминаем, пока не открыт
-    freeBoxes++;
+  if (o.box) { // купленные ящики запоминаем, пока не открыты
+    freeBoxes += o.box;
     store.set('cl5_freeboxes', freeBoxes);
     return showBox();
   }
-  if (o.coins) {
-    coins += o.coins;
-    store.set('cl5_coins', coins);
-    toast('+' + o.coins + ' монет');
-    return renderShop();
+  if (o.fighter) {
+    if (o.fighter === 'colette') { hasColette = true; store.set('cl5_colette', '1'); }
+    else { hasMiko = true; store.set('cl5_miko', '1'); }
+    // сначала боец, потом монеты из комплекта
+    unlockBack = o.coins ? () => showReward('coins', o.coins, openShop) : openShop;
+    return showUnlock(o.fighter);
   }
-  hasColette = true;
-  store.set('cl5_colette', '1');
-  unlockBack = openShop;
-  showUnlock(o.fighter);
+  showReward(o.gems ? 'gems' : 'coins', o.gems || o.coins, openShop);
 }
 function openShop() {
   closeOffer();
@@ -401,14 +496,14 @@ $('openShop').onclick = openShop;
 
 /* ---------- Ящики ---------- */
 let tickets = parseInt(store.get('cl5_tickets'), 10) || 0;
-let opening = false;
 const between = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
 // что лежит в ящике: редко новый боец, иначе кристаллы или монеты
 function rollBox() {
+  const box = CL5.BOX;
   const r = Math.random();
-  if (!hasColette && r < CL5.BOX.colette) return { fighter: 'colette' };
-  if (!hasMiko && r >= CL5.BOX.colette && r < CL5.BOX.colette + CL5.BOX.miko) return { fighter: 'miko' };
-  return Math.random() < CL5.BOX.gemsShare ? { gems: between(CL5.BOX.gems) } : { coins: between(CL5.BOX.coins) };
+  if (!hasColette && r < box.colette) return { fighter: 'colette' };
+  if (!hasMiko && r >= box.colette && r < box.colette + box.miko) return { fighter: 'miko' };
+  return Math.random() < box.gemsShare ? { gems: between(box.gems) } : { coins: between(box.coins) };
 }
 let freeBoxes = parseInt(store.get('cl5_freeboxes'), 10) || 0; // купленные в магазине
 const canOpen = () => freeBoxes > 0 || tickets >= CL5.BOX.price;
@@ -417,35 +512,23 @@ function renderBoxButton() {
   $('boxCount').textContent = freeBoxes ? '×' + freeBoxes : Math.min(tickets, CL5.BOX.price) + '/' + CL5.BOX.price;
   $('openBoxes').classList.toggle('ready', canOpen());
 }
-let boxDone = false; // приз уже показан — следующее нажатие возвращает в меню
 function showBox() {
-  opening = boxDone = false;
-  $('boxArt').className = 'bigBox';
-  $('boxPrize').replaceChildren();
   show('boxes');
 }
+const afterBox = () => freeBoxes ? showBox() : openMenu();
 $('openBoxes').onclick = () => canOpen() ? showBox() : toast('Билет дают за 1–3 место');
 $('boxTap').onclick = () => {
-  if (boxDone) return openMenu();
-  if (opening || !canOpen()) return;
-  opening = true;
+  if (!canOpen()) return openMenu();
   const prize = rollBox();
   // сразу сохраняем, чтобы награда не пропала, если закрыть игру
   if (freeBoxes) { freeBoxes--; store.set('cl5_freeboxes', freeBoxes); }
   else { tickets -= CL5.BOX.price; store.set('cl5_tickets', tickets); }
-  if (prize.coins) { coins += prize.coins; store.set('cl5_coins', coins); }
-  if (prize.gems) { gems += prize.gems; store.set('cl5_gems', gems); }
+  if (prize.coins) { coins += prize.coins; store.set('cl5_coins', coins); return showReward('coins', prize.coins, afterBox); }
+  if (prize.gems) { gems += prize.gems; store.set('cl5_gems', gems); return showReward('gems', prize.gems, afterBox); }
   if (prize.fighter === 'colette') { hasColette = true; store.set('cl5_colette', '1'); }
-  if (prize.fighter === 'miko') { hasMiko = true; store.set('cl5_miko', '1'); }
-  $('boxArt').className = 'bigBox shake';
-  setTimeout(() => {
-    opening = false;
-    boxDone = true;
-    if (prize.fighter) { unlockBack = openMenu; return showUnlock(prize.fighter); }
-    $('boxArt').className = 'bigBox open';
-    const icon = Object.assign(document.createElement('i'), { className: prize.coins ? 'coin' : 'gemIcon' });
-    $('boxPrize').replaceChildren(icon, prize.coins ? '+' + prize.coins + ' монет' : '+' + prize.gems + gemWord(prize.gems));
-  }, 900);
+  else { hasMiko = true; store.set('cl5_miko', '1'); }
+  unlockBack = afterBox;
+  showUnlock(prize.fighter);
 };
 $('shopBack').onclick = openMenu;
 $('openFighters').onclick = () => { refreshCards(); closeModal(); show('fighters'); };
@@ -474,15 +557,15 @@ const send = msg => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)
 
 function findMatch() {
   phase = 'lobby';
-  lobbyView(1, 15);
+  lobbyView(1, 15, mode === 'gems' ? CL5.GEMS.players : CL5.PLAYERS);
   show('match');
   const sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws = sock;
-  sock.onopen = () => send({ t: 'join', name: nickname, kind: selected });
+  sock.onopen = () => send({ t: 'join', name: nickname, kind: selected, mode });
   sock.onmessage = e => {
     if (ws !== sock) return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.t === 'lobby') lobbyView(m.n, m.left);
+    if (m.t === 'lobby') lobbyView(m.n, m.left, m.max);
     else if (m.t === 'intro') showIntro(m);
     else if (m.t === 'start') startBattle(m);
     else if (m.t === 'state') applyState(m);
@@ -492,6 +575,7 @@ function findMatch() {
     else if (m.t === 'hit') onHit(m);
     else if (m.t === 'die') onDie(m);
     else if (m.t === 'feed') addFeed(m.killer, m.victim);
+    else if (m.t === 'respawn') onRespawn(m);
     else if (m.t === 'end') endBattle(m);
   };
   sock.onclose = () => {
@@ -500,8 +584,8 @@ function findMatch() {
     toast('Связь с сервером потеряна');
   };
 }
-function lobbyView(n, left) {
-  $('count').textContent = n + '/' + CL5.PLAYERS;
+function lobbyView(n, left, max) {
+  $('count').textContent = n + '/' + max;
   $('left').textContent = left > 0 ? 'Осталось ' + left + ' с' : 'Начинаем!';
 }
 function closeSocket() {
@@ -524,9 +608,18 @@ function showIntro(m) {
   myId = m.id;
   names = new Map(m.fighters.map(f => [f.id, f.name]));
   kinds = new Map(m.fighters.map(f => [f.id, f.kind]));
-  $('roster').replaceChildren(...m.fighters.map((f, i) => {
+  teamMode = m.mode === 'gems';
+  useMap(teamMode ? 'gems' : 'showdown');
+  teams = new Map(m.fighters.map(f => [f.id, f.team]));
+  myTeam = teams.get(myId);
+  $('introTitle').textContent = MODES[teamMode ? 'gems' : 'showdown'].toUpperCase();
+  $('roster').classList.toggle('teams', teamMode);
+  // в командном бою сверху твоя команда, снизу соперники
+  const order = teamMode ? [...m.fighters].sort((a, b) => (a.team !== myTeam) - (b.team !== myTeam)) : m.fighters;
+  $('roster').replaceChildren(...order.map((f, i) => {
     const li = document.createElement('li');
-    if (f.id === myId) li.className = 'me';
+    if (teamMode) li.className = f.team === myTeam ? 'blue' : 'red';
+    if (f.id === myId) li.classList.add('me');
     li.style.animationDelay = i * 0.05 + 's';
     const img = new Image();
     img.src = FIGHTERS[f.kind].icon;
@@ -560,6 +653,13 @@ function startBattle(m) {
   $('feed').replaceChildren();
   $('banner').classList.add('hidden');
   keys.clear(); releaseAll();
+  $('alive').classList.toggle('hidden', teamMode);
+  $('gemHud').classList.toggle('hidden', !teamMode);
+  $('gemCount').classList.add('hidden');
+  $('respawn').classList.add('hidden');
+  $('ourGems').textContent = $('theirGems').textContent = 0;
+  respawnAt = 0;
+  player.gems = 0; player.shield = false;
   show('game');
   resize();
   last = performance.now();
@@ -585,8 +685,10 @@ function onDie(m) {
     const a = k ? Math.atan2(f.y - k.y, f.x - k.x) : (f.face < 0 ? 0 : Math.PI);
     fx.unshift({ type: 'die', x: f.x, y: f.y, dx: Math.cos(a), dy: Math.sin(a), kind: f.kind, face: f.face, t0: clock() });
   }
-  if (mine) player.dead = true;
-  else others.delete(m.id);
+  if (mine) {
+    player.dead = true;
+    if (teamMode) { player.jump = null; respawnAt = clock() + CL5.GEMS.respawn; releaseAll(); }
+  } else others.delete(m.id);
   aliveCount = others.size + (player.dead ? 0 : 1);
   showAlive();
 }
@@ -617,20 +719,40 @@ function drawEffects() {
     ctx.globalAlpha = 1;
   }
 }
+// команды и кристаллы
+let teamMode = false, teams = new Map(), myTeam = 0, respawnAt = 0;
+const ally = id => teamMode && teams.get(id) === myTeam;
+const enemies = () => [...others].filter(([id]) => !ally(id)).map(([, p]) => p);
+function onRespawn(m) {
+  Object.assign(player, { x: m.x, y: m.y, dead: false, jump: null, moving: false });
+  cooldown = 0;
+  respawnAt = 0;
+}
+function showGems(m) {
+  $('ourGems').textContent = m.score[myTeam];
+  $('theirGems').textContent = m.score[1 - myTeam];
+  const el = $('gemCount');
+  el.classList.toggle('hidden', !m.count);
+  if (!m.count) return;
+  const ours = m.count[0] === myTeam;
+  el.className = ours ? 'blue' : 'red';
+  el.textContent = (ours ? 'Победа через ' : 'Поражение через ') + m.count[1];
+}
 function applyState(m) {
   seenAt = m.s;
   const seen = new Set();
   aliveCount = m.p.length;
   showAlive();
-  for (const [id, x, y, face, moving, hp, max, power] of m.p) {
-    if (id === myId) { Object.assign(player, { hp, max, power }); continue; }
+  for (const [id, x, y, face, moving, hp, max, power, gems, shield] of m.p) {
+    if (id === myId) { Object.assign(player, { hp, max, power, gems, shield }); continue; }
     seen.add(id);
     let p = others.get(id);
     if (!p) others.set(id, p = { x, y, walk: 0, name: names.get(id), kind: kinds.get(id) });
-    Object.assign(p, { tx: x, ty: y, face, moving: !!moving, hp, max, power });
+    Object.assign(p, { tx: x, ty: y, face, moving: !!moving, hp, max, power, gems, shield, ally: ally(id) });
   }
   for (const id of others.keys()) if (!seen.has(id)) others.delete(id);
   jars = m.j;
+  if (teamMode) showGems(m);
 }
 function spawnBullets(owner, x, y, a, kind) {
   for (const p of CL5.pellets(x, y, a, kind)) bullets.push(Object.assign(p, { owner }));
@@ -670,21 +792,25 @@ function addFeed(killer, victim) {
 }
 function endBattle(m) {
   phase = 'over';
-  if (!m.win) player.dead = true;
-  else others.clear(); // победа — на карте никого не остаётся
+  $('respawn').classList.add('hidden');
+  $('gemCount').classList.add('hidden');
+  if (!teamMode) {
+    if (!m.win) player.dead = true;
+    else others.clear(); // победа — на карте никого не остаётся
+  }
   bullets = [];
   addTrophies(m.delta); // сразу сохраняем, даже если игру закроют
-  const gotTicket = m.place <= CL5.BOX.winPlace;
+  const gotTicket = teamMode ? m.result === 'win' : m.place <= CL5.BOX.winPlace;
   if (gotTicket) { tickets++; store.set('cl5_tickets', tickets); }
   releaseAll();
   // 1 место — победа, 2–5 — победный проигрыш, 6–10 — поражение
-  const kind = m.place === 1 ? 'win' : m.place <= 5 ? 'good' : 'lose';
+  const kind = teamMode ? m.result : m.place === 1 ? 'win' : m.place <= 5 ? 'good' : 'lose';
   const title = { win: 'Победа', good: 'Победный проигрыш', lose: 'Поражение' }[kind];
   $('banner').classList.add('hidden');
   overTimer = setTimeout(() => {
   $('banner').textContent = title;
   $('banner').className = kind;
-  setSound(m.place <= 5 ? 'won' : 'lost'); // 2–5 место тоже радостный звук
+  setSound(kind === 'lose' ? 'lost' : 'won'); // 2–5 место тоже радостный звук
   // надпись держится ровно столько, сколько звучит мелодия
   const jingle = sounds[track];
   const bannerMs = Math.round((jingle.duration || (track === 'won' ? 3.1 : 4.3)) * 1000);
@@ -694,7 +820,7 @@ function endBattle(m) {
     $('resultTitle').textContent = title.toUpperCase();
     $('result').classList.remove('win', 'good', 'lose');
     $('result').classList.add(kind);
-    $('resultPlace').textContent = m.place + ' место';
+    $('resultPlace').textContent = teamMode ? 'Кристаллы ' + m.score[0] + ' : ' + m.score[1] : m.place + ' место';
     $('resultDelta').textContent = (m.delta > 0 ? '+' : '') + m.delta;
     $('resultTicket').classList.toggle('hidden', !gotTicket);
     show('result');
@@ -712,7 +838,7 @@ function sync(dt) {
   }
   bullets = bullets.filter(b => CL5.fly(b, dt, q =>
     [[myId, player], ...others].some(([id, f]) => {
-      if (id === b.owner || f.dead || f.jump || !CL5.hits(q, f.x, f.y)) return false;
+      if (id === b.owner || f.dead || f.jump || (teamMode && teams.get(id) === teams.get(b.owner)) || !CL5.hits(q, f.x, f.y)) return false;
       f.hitAt = clock();
       return true;
     })));
@@ -732,14 +858,14 @@ const AIM = 0.45; // меньший сдвиг считается простым
 // ближайший видимый враг в пределах выстрела
 function target() {
   let best = null, bd = T * 10; // всё, что примерно на экране
-  for (const p of others.values()) {
+  for (const p of enemies()) {
     const d = Math.hypot(p.x - player.x, p.y - player.y);
     if (d < bd && !unseen(p)) { best = p; bd = d; }
   }
   return best;
 }
 function shoot(angle) {
-  if (phase !== 'play' || cooldown > 0 || player.jump) return;
+  if (phase !== 'play' || cooldown > 0 || player.jump || player.dead) return;
   if (CL5.KINDS[player.kind].jump) return leap(angle);
   if (angle === undefined) {
     const t = target();
@@ -759,7 +885,7 @@ function jumpSpot(angle) {
     const t = target();
     angle = t ? Math.atan2(t.y - player.y, t.x - player.x) : player.face < 0 ? Math.PI : 0;
     if (t) dist = Math.min(k.range, Math.hypot(t.x - player.x, t.y - player.y));
-  } else for (const p of others.values()) {
+  } else for (const p of enemies()) {
     const d = Math.hypot(p.x - player.x, p.y - player.y);
     const off = Math.atan2(p.y - player.y, p.x - player.x) - angle;
     if (d < best && d <= k.range + k.splash && !unseen(p) && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.35) {
@@ -844,7 +970,9 @@ canvas.addEventListener('pointercancel', e => {
 function update(dt) {
   cooldown = Math.max(0, cooldown - dt);
   $('aim').classList.toggle('reload', cooldown > 0);
-  if (phase !== 'play' || player.jump) { player.moving = false; return; }
+  $('respawn').classList.toggle('hidden', !(teamMode && player.dead && respawnAt && phase === 'play'));
+  if (respawnAt) $('respawn').textContent = 'Возрождение через ' + Math.max(1, Math.ceil(respawnAt - clock()));
+  if (phase !== 'play' || player.jump || player.dead) { player.moving = false; return; }
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
   let dx = move.x + k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
   let dy = move.y + k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp');
@@ -868,8 +996,21 @@ function box(x, y, w, h, r, color) {
 function dot(x, y, r, color) {
   ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
 }
+const THEMES = {
+  grass: { floor: ['#276f46', '#2b784c'], edge: '#082719', bush: ['#145c2c', '#268c43', '#35a852', '#58c466'] },
+  mine: { floor: ['#7d818a', '#868a93'], edge: '#22242a', bush: ['#3f1866', '#6f2fa8', '#8d45c8', '#ad68e3'] }
+};
+const theme = () => teamMode ? THEMES.mine : THEMES.grass;
 function drawTile(c, x, y, time) {
-  if (c === '#') {
+  if (teamMode && (c === '#' || c === 'B')) { // тёмно-серые блоки шахты
+    box(x + 1, y, T - 2, T, 8, '#23252b'); box(x + 1, y - 14, T - 2, T - 2, 8, '#4a4e57');
+    if (c === '#') { box(x + 9, y - 6, 24, 17, 5, '#5b606a'); box(x + 30, y + 17, 25, 17, 5, '#3b3e46'); }
+    else {
+      ctx.strokeStyle = '#2e3138'; ctx.lineWidth = 6;
+      ctx.strokeRect(x + 11, y - 5, T - 22, T - 22);
+      ctx.beginPath(); ctx.moveTo(x + 11, y - 5); ctx.lineTo(x + T - 11, y + T - 27); ctx.stroke();
+    }
+  } else if (c === '#') {
     box(x, y, T, T, 8, '#44556a'); box(x, y - 14, T, T, 10, '#8b9bb0');
     box(x + 8, y - 7, 26, 18, 5, '#a9b7c9'); box(x + 30, y + 19, 26, 18, 5, '#76879d');
   } else if (c === 'B') {
@@ -889,15 +1030,16 @@ const rnd = (x, y, i) => { const v = Math.sin(x * 127.1 + y * 311.7 + i * 74.7) 
 function drawBushRow(y, x0, x1, time) {
   const UP = 12; // высота зарослей
   const tiles = [];
+  const [dark, main, leaf, light] = theme().bush;
   for (let x = x0; x <= x1; x++) if (isBush(x, y)) tiles.push(x);
   // тёмное основание видно только у нижнего края
   for (const x of tiles) if (!isBush(x, y + 1)) {
-    ctx.fillStyle = '#145c2c'; ctx.fillRect(x * T, (y + 1) * T - UP - 1, T, UP);
-    for (let i = 0; i < 4; i++) dot(x * T + 8 + i * 16, (y + 1) * T - 4, 9, '#145c2c');
+    ctx.fillStyle = dark; ctx.fillRect(x * T, (y + 1) * T - UP - 1, T, UP);
+    for (let i = 0; i < 4; i++) dot(x * T + 8 + i * 16, (y + 1) * T - 4, 9, dark);
   }
   // сплошная крона и неровные листья по краям
   for (const x of tiles) {
-    const px = x * T, py = y * T - UP, color = '#268c43';
+    const px = x * T, py = y * T - UP, color = main;
     ctx.fillStyle = color; ctx.fillRect(px - .5, py, T + 1, T + .5);
     for (let i = 0; i < 4; i++) {
       const o = 8 + i * 16, r = 10 + rnd(x, y, i) * 4;
@@ -912,13 +1054,14 @@ function drawBushRow(y, x0, x1, time) {
     for (let i = 0; i < 7; i++) {
       const lx = x * T + rnd(x, y, i + 4) * T + Math.sin(time * 1.5 + x + y + i) * 1.5;
       const ly = y * T - UP + rnd(x, y, i + 13) * T;
-      ctx.fillStyle = i % 3 ? '#35a852' : '#58c466';
+      ctx.fillStyle = i % 3 ? leaf : light;
       ctx.beginPath(); ctx.ellipse(lx, ly, 11, 6, rnd(x, y, i + 21) * 3, 0, 7); ctx.fill();
     }
 }
 
 // Враг в кустах не виден, пока ты далеко от него
-const unseen = p => !p.jump && inBush(p) && Math.hypot(p.x - player.x, p.y - player.y) > CL5.REVEAL;
+const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= CL5.REVEAL;
+const unseen = p => !p.ally && !p.jump && inBush(p) && !near(p, player) && ![...others.values()].some(o => o.ally && near(p, o));
 
 function drawPlayer(p, mine) {
   const hiding = !p.jump && inBush(p);
@@ -926,7 +1069,7 @@ function drawPlayer(p, mine) {
   const { x, y } = p;
   ctx.globalAlpha = hiding ? 0.65 : 1;
   const bob = p.moving ? Math.abs(Math.sin(p.walk)) * 5 : 0;
-  ctx.strokeStyle = mine ? '#7dffb0' : '#ff5c5c'; ctx.lineWidth = 4;
+  ctx.strokeStyle = mine ? '#7dffb0' : p.ally ? '#4fb4ff' : '#ff5c5c'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.ellipse(x, y + 15, 29, 12, 0, 0, 7); ctx.stroke();
   const { img, size } = sprites[p.kind];
   const k = size / Math.max(img.width, img.height);
@@ -939,6 +1082,10 @@ function drawPlayer(p, mine) {
   ctx.drawImage(img, -w / 2, -h, w, h);
   ctx.restore();
   ctx.globalAlpha = 1;
+  if (p.shield) { // щит после возрождения
+    ctx.strokeStyle = '#bfe8ff'; ctx.fillStyle = '#7fd0ff33'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y - 24, 48, 0, 7); ctx.fill(); ctx.stroke();
+  }
 }
 // Ник и здоровье рисуются после кустов, чтобы их не закрывало
 function drawInfo(p, name, mine) {
@@ -948,14 +1095,19 @@ function drawInfo(p, name, mine) {
   ctx.font = '900 16px system-ui,sans-serif'; ctx.textAlign = 'center';
   ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.strokeStyle = '#04150d';
   ctx.strokeText(name, p.x, y - 8);
-  ctx.fillStyle = mine ? '#fff' : '#ffb3b3'; ctx.fillText(name, p.x, y - 8);
+  ctx.fillStyle = mine ? '#fff' : p.ally ? '#a8dcff' : '#ffb3b3'; ctx.fillText(name, p.x, y - 8);
   box(p.x - 34, y - 2, 68, 16, 5, '#04150d');
-  box(p.x - 32, y, Math.max(0, 64 * p.hp / p.max), 12, 4, mine ? '#35c46a' : '#e8484f');
+  box(p.x - 32, y, Math.max(0, 64 * p.hp / p.max), 12, 4, mine ? '#35c46a' : p.ally ? '#2f8fe8' : '#e8484f');
   ctx.font = '900 12px system-ui,sans-serif'; ctx.fillStyle = '#fff';
   ctx.fillText(p.hp, p.x, y + 10);
   if (p.power) {
     box(p.x + 36, y - 3, 22, 18, 6, '#ff5c93');
     ctx.fillStyle = '#fff'; ctx.fillText(p.power, p.x + 47, y + 10);
+  }
+  if (p.gems) {
+    drawGem(p.x + 48, y + 4, 13);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#04150d'; ctx.lineWidth = 3; ctx.font = '900 14px system-ui,sans-serif';
+    ctx.strokeText(p.gems, p.x + 48, y + 9); ctx.fillText(p.gems, p.x + 48, y + 9);
   }
   if (mine) box(p.x - 32, y + 17, 64 * (1 - cooldown / CL5.KINDS[player.kind].cooldown), 5, 2, '#ffd23f'); // перезарядка
 }
@@ -982,6 +1134,23 @@ function drawJar(x, y, time) {
   box(x - 11, y - 23 + b, 22, 9, 3, '#04150d');
   box(x - 9, y - 21 + b, 18, 5, 2, '#ffd23f');
   box(x - 7, y - 10 + b, 4, 16, 2, '#ffffffaa');
+}
+// Голубой кристалл и шахта, из которой они появляются
+function drawGem(x, y, r) {
+  const path = pts => { ctx.beginPath(); pts.forEach(([a, b], i) => ctx[i ? 'lineTo' : 'moveTo'](x + a * r, y + b * r)); ctx.closePath(); };
+  path([[-0.55, -1], [0.55, -1], [1, -0.35], [0, 1.15], [-1, -0.35]]);
+  ctx.fillStyle = '#27b4ff'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#04150d'; ctx.stroke();
+  path([[-0.55, -0.9], [0.55, -0.9], [0.4, -0.35], [-0.4, -0.35]]);
+  ctx.fillStyle = '#b9ecff'; ctx.fill();
+  path([[-0.4, -0.35], [0.4, -0.35], [0, 1]]);
+  ctx.fillStyle = '#62d0ff'; ctx.fill();
+}
+function drawMine(time) {
+  const x = W * T / 2, y = H * T / 2;
+  const hex = r => { ctx.beginPath(); for (let i = 0; i < 6; i++) ctx.lineTo(x + Math.cos(i * Math.PI / 3) * r, y + Math.sin(i * Math.PI / 3) * r * 0.7); ctx.closePath(); };
+  hex(86); ctx.fillStyle = '#5b6b80'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = '#04150d'; ctx.stroke();
+  hex(62); ctx.fillStyle = '#10233f'; ctx.fill(); ctx.stroke();
+  hex(34 + Math.sin(time * 3) * 6); ctx.fillStyle = '#27b4ff88'; ctx.fill();
 }
 // Конус прицела: каждый луч идёт, пока не упрётся в стену или ящик
 function drawAim(a) {
@@ -1017,7 +1186,7 @@ function drawHeart(x, y) {
 }
 function draw(time) {
   const { x: cx, y: cy, w: sw, h: sh } = camera();
-  ctx.fillStyle = '#082719'; ctx.fillRect(0, 0, vw, vh);
+  ctx.fillStyle = theme().edge; ctx.fillRect(0, 0, vw, vh);
   ctx.save();
   ctx.scale(zoom, zoom);
   ctx.translate(-cx, -cy);
@@ -1025,9 +1194,10 @@ function draw(time) {
   const y0 = Math.max(0, Math.floor(cy / T) - 1), y1 = Math.min(H - 1, Math.ceil((cy + sh) / T) + 1);
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++) {
-      ctx.fillStyle = (x + y) % 2 ? '#276f46' : '#2b784c';
+      ctx.fillStyle = theme().floor[(x + y) % 2 ? 0 : 1];
       ctx.fillRect(x * T, y * T, T + 1, T + 1);
     }
+  if (teamMode) drawMine(time);
   const everyone = [...others.values()];
   if (!player.dead) everyone.push(player);
   everyone.sort((a, b) => a.y - b.y);
@@ -1035,7 +1205,10 @@ function draw(time) {
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) drawTile(MAP[y][x], x * T, y * T, time);
     drawBushRow(y, x0, x1, time);
-    for (const [, x, jy] of jars) if (Math.floor(jy / T) === y) drawJar(x, jy, time);
+    for (const [, x, jy] of jars) if (Math.floor(jy / T) === y) {
+      if (teamMode) drawGem(x, jy + Math.sin(time * 4 + x) * 3, 17);
+      else drawJar(x, jy, time);
+    }
     for (const p of everyone)
       if (Math.floor(p.y / T) === y && !inBush(p) && !p.jump) drawPlayer(p, p === player);
   }
