@@ -50,19 +50,24 @@
   // Бойцы: здоровье, урон, перезарядка и вид выстрела
   const KINDS = {
     shelly: { hp: 15, damage: 2, cooldown: 1, speed: 700, range: T * 5, hit: 30, spread: [-0.26, -0.13, 0, 0.13, 0.26] },
-    squeak: { hp: 20, damage: 3, cooldown: 3, speed: 900, range: T * 5, hit: 36, spread: [0] }, // сгусток слизи
+    squeak: { hp: 20, damage: 3, cooldown: 2.3, speed: 900, range: T * 5, hit: 36, spread: [0] }, // сгусток слизи
     // сердечко: урон растёт с расстоянием — вблизи 1, на краю дальности 4
     colette: { hp: 15, damage: 1, far: 4, cooldown: 1, speed: 750, range: T * 5, hit: 34, spread: [0] },
+    // Робот: очередь из трёх шариков, третий бьёт сильнее; gap — пауза между ними
+    robot: { hp: 12, damage: 1, last: 2, burst: 3, gap: 0.11, cooldown: 1, speed: 750, range: T * 5, hit: 30, spread: [0] },
     // Мико не стреляет, а прыгает: jump — сколько секунд летит, splash — кого задевает при приземлении
     miko: { hp: 17, damage: 2, cooldown: 1.2, range: T * 3, jump: 0.5, splash: 64, spread: [] }
   };
   const pellets = (x, y, a, kind) => {
     const k = KINDS[kind];
+    if (k.burst) return Array.from({ length: k.burst }, (_, i) => ({ x, y, vx: Math.cos(a), vy: Math.sin(a), left: k.range,
+      speed: k.speed, hit: k.hit, kind, n: i, wait: i * k.gap, dmg: i === k.burst - 1 ? k.last : k.damage }));
     return k.spread.map(s => ({ x, y, vx: Math.cos(a + s), vy: Math.sin(a + s), left: k.range, speed: k.speed, hit: k.hit, kind }));
   };
   // урон пули в момент попадания (для сердечка зависит от пролетённого пути)
   const damage = p => {
     const k = KINDS[p.kind];
+    if (p.dmg) return p.dmg;
     return k.far ? k.damage + Math.round((k.far - k.damage) * Math.max(0, Math.min(1, 1 - p.left / k.range))) : k.damage;
   };
   // куда приземлится прыжок: самое дальнее свободное место по направлению, не дальше dist
@@ -77,6 +82,7 @@
   const hits = (p, x, y) => Math.hypot(p.x - x, (p.y - (y - 8)) * 0.7) < p.hit;
   // двигает пулю; false — пуля кончилась. onStep может вернуть true (попала в бойца)
   function fly(p, dt, onStep) {
+    if (p.wait > 0) { p.wait -= dt; return true; } // шарик очереди ещё не вылетел
     let dist = Math.min(p.speed * dt, p.left);
     while (dist > 0) {
       const s = Math.min(10, dist);
@@ -87,7 +93,7 @@
   }
 
   // 00:00 по Омску (UTC+6); месяц — обычный, с 1
-  const omsk = (y, m, d) => Date.UTC(y, m - 1, d, -6);
+  const omsk = (y, m, d, h = 0, min = 0) => Date.UTC(y, m - 1, d, h - 6, min);
 
   const api = {
     get MAP() { return map; }, get W() { return map[0].length; }, get H() { return map.length; },
@@ -103,7 +109,7 @@
       win: 8, lose: -6,
       spawns: [[[10, 31], [13, 31], [17, 31]], [[10, 2], [13, 2], [17, 2]]] // снизу и сверху
     },
-    MAX_TROPHIES: 1000,
+    MAX_TROPHIES: 2000,
     // дорога наград: за сколько трофеев что дают
     // монеты: 10–100 по одному, потом каждые 20, а с 300 — каждые 50
     // кристаллы: только на отметках из списка, 1–3 штуки по заранее заданному порядку
@@ -118,20 +124,24 @@
         // на отметке 100 вместо кристаллов — Сквик
         .map(r => r.at === 100 ? { at: 100, fighter: 'squeak' } : r))
       // после 500 кристаллы только здесь, всего 10
-      .concat([[600, 2], [850, 4], [900, 1], [1000, 10]].map(([at, gems]) => ({ at, gems })))
+      .concat([[600, 2], [850, 4], [900, 1]].map(([at, gems]) => ({ at, gems })))
+      .concat({ at: 1000, fighter: 'robot' }) // тест: Робот вместо 10 кристаллов
+      // тест: 1000–2000 каждые 100 по 150 монет, кристаллы на 1200 и 1800
+      .concat(Array.from({ length: 10 }, (_, i) => 1100 + i * 100)
+        .map(at => at === 1200 || at === 1800 ? { at, gems: 3 } : { at, coins: 150 }))
       .sort((a, b) => a.at - b.at),
     // магазин: все акции начинаются и заканчиваются в 00:00 по Омску
     SHOP: [
-      { id: 'colette', fighter: 'colette', price: 120, until: omsk(2027, 1, 1) },
-      { id: 'coins140', coins: 140, price: 7, until: omsk(2027, 1, 1) },
-      { id: 'coins150', coins: 150, price: 4, from: omsk(2026, 12, 30), until: omsk(2027, 1, 7) },
-      { id: 'box3', box: 3, price: 30, from: omsk(2026, 12, 30), until: omsk(2027, 1, 4) },
-      { id: 'colette500', fighter: 'colette', coins: 500, price: 170, from: omsk(2027, 1, 3), until: omsk(2027, 1, 17) },
-      { id: 'small1', box: 1, price: 7, from: omsk(2027, 1, 4), until: omsk(2027, 1, 6) },
-      { id: 'free3', gems: 3, price: 0, from: omsk(2027, 1, 6), until: omsk(2027, 1, 7) },
-      { id: 'gems100', gems: 100, price: 10000000, pay: 'coins', from: omsk(2027, 1, 10), until: omsk(2027, 1, 13) },
-      { id: 'miko', fighter: 'miko', price: 67, from: omsk(2027, 1, 10), until: omsk(2027, 1, 14) },
-      { id: 'small3', box: 3, price: 50, from: omsk(2027, 1, 18), until: omsk(2027, 1, 20) }
+      // тест: сюда добавляются новые акции, они видны сразу
+      { id: 't1', box: 1, price: 0, from: omsk(2027, 1, 20, 15), until: omsk(2027, 1, 24) },
+      { id: 't2', fighter: 'miko', price: 50, from: omsk(2027, 1, 20, 15), until: omsk(2027, 1, 22) },
+      { id: 't3', coins: 100, price: 0, from: omsk(2027, 1, 20, 16), until: omsk(2027, 1, 24) },
+      { id: 't4', gems: 5, price: 10000, pay: 'coins', from: omsk(2027, 1, 22), until: omsk(2027, 1, 30) },
+      { id: 't5', box: 10, price: 100, from: omsk(2027, 1, 20, 15), until: omsk(2027, 1, 25) },
+      { id: 't6', fighter: 'colette', price: 150, from: omsk(2027, 1, 23), until: omsk(2027, 1, 24) },
+      { id: 't7', box: 3, price: 30, from: omsk(2027, 1, 27), until: omsk(2027, 2, 1) },
+      { id: 't8', gems: 15, price: 0, from: omsk(2027, 1, 28), until: omsk(2027, 1, 28, 15) },
+      { id: 't9', fighter: 'miko', coins: 50, price: 0, from: omsk(2027, 1, 29), until: omsk(2027, 1, 29, 0, 5) }
     ],
     // ящик: стоит 5 билетов, внутри что-то одно; билет дают за 1–3 место
     BOX: { price: 5, winPlace: 3, colette: 0.05, miko: 0.3, gemsShare: 0.35, coins: [5, 200], gems: [1, 4] },

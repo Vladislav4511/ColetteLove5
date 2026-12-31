@@ -14,7 +14,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(v => v[1]);
 
 // кем играют боты
-const botKind = () => ['shelly', 'shelly', 'squeak', 'miko', 'colette'][Math.random() * 5 | 0];
+const botKind = () => ['shelly', 'shelly', 'squeak', 'robot', 'miko', 'colette'][Math.random() * 6 | 0];
 
 function fighter(name, client, kind = 'shelly') {
   const hp = G.KINDS[kind].hp;
@@ -86,7 +86,7 @@ class Room {
       return;
     }
     const shot = { owner: f, lag, hit: new Set() }; // один выстрел бьёт каждого не больше раза
-    for (const p of G.pellets(f.x, f.y, a, f.kind)) this.bullets.push(Object.assign(p, { shot }));
+    for (const p of G.pellets(f.x, f.y, a, f.kind)) this.bullets.push(Object.assign(p, { shot: k.burst ? { ...shot, hit: new Set() } : shot })); // шарики бьют по отдельности
     this.broadcast({ t: 'shot', id: f.id, x: Math.round(f.x), y: Math.round(f.y), a });
   }
 
@@ -173,7 +173,7 @@ class Room {
       if (!v) return false;
       if (!b.shot.hit.has(v)) {
         b.shot.hit.add(v);
-        this.hurt(v, G.damage(p) + b.shot.owner.power, b.shot.owner);
+        this.hurt(v, G.damage(p) + b.shot.owner.power, b.shot.owner); // банки усиливают каждое попадание
       }
       return true;
     }));
@@ -429,7 +429,7 @@ function message(client, m) {
     let room = [...rooms].find(r => r.state === 'lobby' && r.mode === mode && r.fighters.length < r.size);
     if (!room) room = mode === 'gems' ? new GemRoom() : new Room();
     client.room = room;
-    client.fighter = fighter(String(m.name || '').trim().slice(0, 14) || 'Боец', client, ['squeak', 'miko', 'colette'].includes(m.kind) ? m.kind : 'shelly');
+    client.fighter = fighter(String(m.name || '').trim().slice(0, 14) || 'Боец', client, ['squeak', 'robot', 'miko', 'colette'].includes(m.kind) ? m.kind : 'shelly');
     room.fighters.push(client.fighter);
     room.lobbyInfo();
     if (room.fighters.length >= room.size) room.intro();
