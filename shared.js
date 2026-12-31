@@ -122,6 +122,8 @@
       .sort((a, b) => a.at - b.at),
     // магазин: все акции начинаются и заканчиваются в 00:00 по Омску
     SHOP: [
+      // новогодний подарок: 10 кристаллов бесплатно, один раз
+      { id: 'ny10', gems: 10, price: 0, until: omsk(2027, 1, 2) },
       { id: 'colette', fighter: 'colette', price: 120, until: omsk(2027, 1, 1) },
       { id: 'coins140', coins: 140, price: 7, until: omsk(2027, 1, 1) },
       { id: 'coins150', coins: 150, price: 4, from: omsk(2026, 12, 30), until: omsk(2027, 1, 7) },

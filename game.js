@@ -412,7 +412,7 @@ $('choose').onclick = () => {
 let bought = [];
 try { bought = JSON.parse(store.get('cl5_bought')) || []; } catch {}
 if (!Array.isArray(bought)) bought = [];
-const offerLive = o => Date.now() < o.until; // тест: будущие акции видны сразу
+const offerLive = o => Date.now() >= (o.from || 0) && Date.now() < o.until;
 // боец, который у тебя уже есть (купил или выбил), из акций пропадает
 const owned = id => id === 'colette' ? hasColette : id === 'miko' ? hasMiko : false;
 const boxTitle = o => o.box > 1 ? o.box + ' ЯЩИКА' : 'ЯЩИК';
