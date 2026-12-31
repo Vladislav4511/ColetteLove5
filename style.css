@@ -345,3 +345,23 @@ h2{font-size:30px;font-style:italic;letter-spacing:2px}
 .fwrap .card{width:100%;height:100%}
 #slider{position:relative;flex:none;width:22px;margin:4px 0;border-radius:12px;background:#04150d;border:2px solid #2c8a5a;touch-action:none;cursor:pointer}
 #slider i{position:absolute;left:2px;right:2px;top:0;border-radius:9px;background:linear-gradient(#ffe45c,#ffb81f)}
+/* тест: свой фон загрузки и механический логотип */
+#loading,#intro:has(#introLoad:not(.hidden)){background:#00ffff url(loading_bg.png) center bottom/cover no-repeat;justify-content:flex-start;padding:8px 16px 14px}
+#loading::before,#intro:has(#introLoad:not(.hidden))::before{display:none}
+#loading{gap:6px}
+#loading .wordmark,#introLoad .wordmark{width:min(440px,62vw,130vh)}
+#loading #start{margin-top:auto}
+#loading .bar{margin-top:auto}
+#loading #percent{color:#fff;opacity:1;font-weight:900}
+#intro:has(#introLoad:not(.hidden)) #introLoad{flex:1;justify-content:space-between}
+.mech text{font-size:84px;font-style:italic;letter-spacing:1px}
+.wordmark.mech text.back{fill:#04150d;stroke:#04150d;stroke-width:14px}
+.wordmark.mech text:not(.back){stroke:#04150d;stroke-width:3px}
+.wordmark.mech text:not(.back){fill:url(#steel1)}
+#introLoad .wordmark.mech text:not(.back){fill:url(#steel2)}
+.gear{transform-box:fill-box;transform-origin:center;animation:spin 6s linear infinite}
+.gear.ccw{animation-direction:reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* тест: свой фон только в главном меню */
+#menu{background:#00ffff url(menu_bg.png) center bottom/cover no-repeat}
+#menu::before,#menu .glow{display:none}

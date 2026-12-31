@@ -11,7 +11,7 @@ const store = {
 // музыка боя (своя у каждого режима) и меню идут по кругу, остальные — один раз
 const sounds = {};
 for (const name of ['load', 'menu', 'battle', 'battle_gems', 'won', 'lost', 'win_trophy', 'lose_trophy']) {
-  const a = new Audio(name + '.mp3');
+  const a = new Audio((name === 'menu' ? 'menu_mecha' : name) + '.mp3'); // тест: новая музыка меню
   a.loop = name === 'menu' || name === 'battle' || name === 'battle_gems';
   a.volume = 0.6;
   a.preload = 'auto';
